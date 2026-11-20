@@ -1,0 +1,183 @@
+package me.badpa.dimswap.events;
+
+import me.badpa.dimswap.DimSwap;
+import me.badpa.dimswap.commands.DimSwapCommands;
+import me.badpa.dimswap.config.Config;
+import me.badpa.dimswap.data.PlayerState;
+import me.badpa.dimswap.data.ReturnContext;
+import me.badpa.dimswap.data.StateStore;
+import me.badpa.dimswap.events.TabListHandler;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.TickTask;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
+import me.badpa.dimswap.mixin.EntityAccessor;
+
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Save state of FROM-dim before the travel, restore TO-dim state after arrival.
+ *
+ * Save phase runs from the head of ServerPlayer#changeDimension (pre-travel) so we capture
+ * what the player actually had while still in the old dimension.
+ * Restore phase runs from Fabric's AFTER_PLAYER_CHANGE_WORLD (post-travel)
+ * so we modify them on the new server-side context.
+ */
+public class DimensionChangeHandler {
+
+    // Players with a group-swap redirect already scheduled for next tick, so a portal
+    // the player is still standing in doesn't queue the swap over and over.
+    private static final Set<UUID> pendingRedirect = ConcurrentHashMap.newKeySet();
+
+    /** @return false to cancel the travel. */
+    public static boolean onTravel(ServerPlayer player, ResourceKey<Level> to) {
+        ResourceKey<Level> from = player.level().dimension();
+        String fromGroup = Config.groupForDim(from);
+        String toGroup = Config.groupForDim(to);
+        if (fromGroup.equals(toGroup)) return true;
+
+        // Only a NETHER/END PORTAL is intercepted — a portal is in progress iff the
+        // entity carries an active PortalProcessor at travel time (NeoForge exposes it
+        // as a public field). Command teleports (/tp, aliases, our own managed moves)
+        // have none, so they fall through to the normal cross-group state swap below.
+        //
+        // A cross-group portal would otherwise dump the player in the destination
+        // group's literal dimension (e.g. a creative-world nether portal → SURVIVAL's
+        // nether). Groups are isolated worlds, so we always cancel that raw travel. If
+        // the player's current group configures a same-group nether/end (groupPortals),
+        // we redirect them there instead; otherwise the portal simply does nothing.
+        boolean viaPortal = ((EntityAccessor) player).dimswap$getPortalProcess() != null;
+        if (viaPortal && !DimSwapCommands.isManagedTeleport(player)) {
+            Config.PortalKind kind = to.equals(Level.NETHER) ? Config.PortalKind.NETHER
+                    : to.equals(Level.END) ? Config.PortalKind.END : null;
+            ResourceKey<Level> dest = kind == null ? null : Config.portalDest(fromGroup, kind);
+            if (dest == null) {
+                DimSwap.LOGGER.debug("DimSwap: blocked cross-group portal for {} — group '{}' has no {} destination",
+                        player.getName().getString(), fromGroup, kind);
+                return false;
+            }
+
+            if (pendingRedirect.add(player.getUUID())) {
+                var srv = player.server;
+                srv.tell(new TickTask(srv.getTickCount() + 1, () -> {
+                    pendingRedirect.remove(player.getUUID());
+                    if (player.hasDisconnected()) return;
+                    try {
+                        DimSwapCommands.portalRedirect(player, dest);
+                    } catch (Throwable t) {
+                        DimSwap.LOGGER.error("DimSwap: portal redirect for {} failed",
+                                player.getName().getString(), t);
+                    }
+                }));
+            }
+            return false;
+        }
+
+        try {
+            PlayerState snap = PlayerState.capture(player, fromGroup);
+            StateStore.save(player, fromGroup, snap);
+            DimSwap.LOGGER.debug("DimSwap: saved state for {} in group '{}'",
+                    player.getName().getString(), fromGroup);
+        } catch (Throwable t) {
+            DimSwap.LOGGER.error("DimSwap: failed to save state for {} in group '{}'",
+                    player.getName().getString(), fromGroup, t);
+        }
+
+        // Record where the player came from, so a later return can bring them back
+        // to the exact source dimension/position. This is fully automatic — every
+        // cross-group move is potentially reversible. Skip it only when this move is
+        // itself a return into the group the current context points at: that
+        // transition CONSUMES the context (see onChanged), so it must not overwrite
+        // it. Captured pre-travel, while the player is still in the source dim, so
+        // the position is exact.
+        try {
+            ReturnContext rc = ReturnContext.read(player);
+            boolean returning = rc != null && rc.sourceGroup.equals(toGroup);
+            if (!returning) {
+                ReturnContext.write(player, ReturnContext.fromCurrent(player, fromGroup));
+                DimSwap.LOGGER.debug("DimSwap: recorded ReturnContext for {} → source group '{}' dim {}",
+                        player.getName().getString(), fromGroup, from.location());
+            }
+        } catch (Throwable t) {
+            DimSwap.LOGGER.error("DimSwap: failed to record ReturnContext for {}",
+                    player.getName().getString(), t);
+        }
+        return true;
+    }
+
+    public static void onChanged(ServerPlayer player, ResourceKey<Level> fromDim, ResourceKey<Level> toDim) {
+        String fromGroup = Config.groupForDim(fromDim);
+        String toGroup = Config.groupForDim(toDim);
+        if (fromGroup.equals(toGroup)) return;
+
+        // A "return" is any cross-group move back into the group the player's
+        // ReturnContext points at. On a return, whoever triggered it (a return alias
+        // or an explicit /tp) has already chosen the arrival position, so the
+        // destination snapshot's own saved position must not override it — and we
+        // consume the context afterward.
+        ReturnContext rc = ReturnContext.read(player);
+        boolean returning = rc != null && rc.sourceGroup.equals(toGroup);
+
+        boolean restored = false;
+        boolean firstVisit = false;
+        try {
+            PlayerState saved = StateStore.load(player, toGroup);
+            firstVisit = saved == null;
+            if (saved != null) {
+                saved.apply(player, toGroup, !returning);
+                DimSwap.LOGGER.debug("DimSwap: restored state for {} in group '{}'",
+                        player.getName().getString(), toGroup);
+            } else {
+                PlayerState.wipe(player, toGroup);
+                DimSwap.LOGGER.debug("DimSwap: first visit — wiped state for {} entering group '{}'",
+                        player.getName().getString(), toGroup);
+            }
+            restored = true;
+        } catch (Throwable t) {
+            DimSwap.LOGGER.error("DimSwap: failed to restore state for {} in group '{}' — wiping defensively",
+                    player.getName().getString(), toGroup, t);
+            try { PlayerState.wipe(player, toGroup); } catch (Throwable ignored) {}
+        }
+
+        // Group default gamemode: on a first visit, or always if the group doesn't save gamemode.
+        String defMode = Config.groupGameMode(toGroup);
+        if (defMode != null && (firstVisit || !Config.saveForGroup(toGroup).gamemode)) {
+            var gm = net.minecraft.world.level.GameType.byName(defMode, null);
+            if (gm != null) player.setGameMode(gm);
+            else DimSwap.LOGGER.warn("DimSwap: unknown gamemode '{}' for group '{}'", defMode, toGroup);
+        }
+
+        // Consume the ReturnContext only after a successful return (spec §7 step 8,
+        // §30). Death never reaches here, so it can't consume it.
+        if (returning && restored) {
+            ReturnContext.clear(player);
+            DimSwap.LOGGER.debug("DimSwap: consumed ReturnContext for {} returning to group '{}'",
+                    player.getName().getString(), toGroup);
+        }
+
+        // Refresh tab-list. Broadcast immediately and again 2 ticks later — the
+        // packet writer calls getTabListDisplayName which fires TabListNameFormat
+        // (handled in TabListHandler), so each broadcast picks up the player's
+        // CURRENT group from the freshly-resolved level().dimension().
+        refreshTabList(player);
+        var server = player.server;
+        server.tell(new net.minecraft.server.TickTask(server.getTickCount() + 2,
+                () -> refreshTabList(player)));
+    }
+
+    private static void refreshTabList(ServerPlayer player) {
+        try {
+            var packet = new ClientboundPlayerInfoUpdatePacket(
+                    EnumSet.of(ClientboundPlayerInfoUpdatePacket.Action.UPDATE_DISPLAY_NAME),
+                    List.of(player));
+            player.server.getPlayerList().broadcastAll(packet);
+        } catch (Throwable t) {
+            DimSwap.LOGGER.debug("DimSwap: tab-list refresh failed (non-fatal)", t);
+        }
+    }
+}

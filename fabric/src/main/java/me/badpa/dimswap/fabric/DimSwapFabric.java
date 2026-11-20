@@ -1,0 +1,35 @@
+package me.badpa.dimswap.fabric;
+
+import me.badpa.dimswap.DimSwap;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+
+public final class DimSwapFabric implements ModInitializer {
+    @Override
+    public void onInitialize() {
+        DimSwap.init(new FabricPlatform());
+
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, env) ->
+                DimSwap.registerCommands(dispatcher));
+
+        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) ->
+                DimSwap.onPlayerChangedDimension(player, origin.dimension(), destination.dimension()));
+
+        ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) ->
+                DimSwap.onPlayerRespawn(newPlayer));
+
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+                DimSwap.onPlayerJoin(handler.getPlayer()));
+
+        ServerPlayerEvents.COPY_FROM.register((oldPlayer, newPlayer, alive) ->
+                DimSwap.onPlayerCopy(oldPlayer, newPlayer, !alive));
+
+        ServerLifecycleEvents.SERVER_STARTING.register(DimSwap::onServerStarting);
+        ServerLifecycleEvents.SERVER_STOPPING.register(DimSwap::onServerStopping);
+        ServerLifecycleEvents.SERVER_STOPPED.register(DimSwap::onServerStopped);
+    }
+}

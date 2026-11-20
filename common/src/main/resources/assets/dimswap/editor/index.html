@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DimSwap Editor</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--fg:#1d2330;--mute:#6b7385;--line:#dde1e8;--acc:#3b6ef5;--acc-fg:#fff;--bad:#d64545;--ok:#2f9e5b;--chip:#eef1f6}
+@media (prefers-color-scheme:dark){:root{--bg:#14171d;--card:#1d2129;--fg:#e6e9ef;--mute:#8b93a5;--line:#2e3440;--acc:#6b8cff;--acc-fg:#0d1020;--bad:#ff6b6b;--ok:#55c987;--chip:#262b35}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header h1{font-size:16px;margin:0 auto 0 0}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button,.btn{border:1px solid var(--line);background:var(--card);color:var(--fg);padding:6px 12px;border-radius:6px;cursor:pointer;font:inherit}
+nav button.on{background:var(--chip);border-color:var(--acc)}
+.btn.primary{background:var(--acc);color:var(--acc-fg);border-color:var(--acc);font-weight:600}
+.btn.small{padding:2px 8px;font-size:12px}
+.btn.danger{color:var(--bad)}
+main{max-width:1000px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.card h2{font-size:15px;margin:0 0 10px;display:flex;gap:8px;align-items:center}
+.card h3{font-size:13px;margin:14px 0 6px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.hint{color:var(--mute);font-size:12px;margin:0 0 8px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px 14px}
+label.chk{display:flex;gap:6px;align-items:center}
+input[type=text],input[type=number],select{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:5px 8px;font:inherit;min-width:0}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{background:var(--chip);border-radius:999px;padding:2px 4px 2px 10px;display:flex;gap:4px;align-items:center}
+.chip button{border:0;background:none;color:var(--mute);cursor:pointer;font-size:14px}
+table{border-collapse:collapse;width:100%}
+td,th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{color:var(--mute);font-weight:500;font-size:12px}
+textarea{width:100%;min-height:65vh;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12px/1.4 ui-monospace,Consolas,monospace}
+#status{font-size:13px}
+#status.bad{color:var(--bad)}#status.ok{color:var(--ok)}#status.warn{color:#d18b00}
+.banner{background:var(--chip);border-left:3px solid #d18b00;padding:8px 12px;border-radius:6px;margin-bottom:14px}
+.pill{display:inline-block;background:var(--chip);border-radius:999px;padding:1px 9px;font-size:12px}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.tri{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.tri button{border:0;background:var(--card);color:var(--mute);padding:2px 7px;cursor:pointer;font:inherit;font-size:12px}
+.tri button.on{background:var(--acc);color:var(--acc-fg)}
+.overlay{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:16px;text-align:center;z-index:10}
+.overlay[hidden]{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>DimSwap Editor</h1>
+  <nav id="tabs"></nav>
+  <span id="status"></span>
+  <button class="btn" id="revert">Revert</button>
+  <button class="btn primary" id="save">Save &amp; reload</button>
+</header>
+<main id="main"></main>
+<datalist id="dims"></datalist>
+<div class="overlay" id="gate" hidden><div><h2>Session needed</h2><p class="hint" id="gatemsg">Run <code>/dimswap editor</code> in-game or in the console and open the link it prints.</p></div></div>
+<script>
+"use strict";
+const TOKEN = new URLSearchParams(location.hash.slice(1)).get("t") || location.hash.slice(1);
+const SAVE_KEYS = ["enderChest","xp","effects","food","air","fire","health","gamemode","position","trinkets","accessories","curios","carryOn"];
+const MODES = ["survival","creative","adventure","spectator"];
+const DIFFS = ["peaceful","easy","normal","hard"];
+let restartNeeded = false, players = [], playersTimer = null, playersErr = "";
+let cfg = null, original = "", meta = {dimensions:[],gamerules:{},serverDifficulty:"normal"}, tab = "groups", dirty = false;
+
+const $ = (s, el = document) => el.querySelector(s);
+function h(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "checked" || k === "value" || k === "disabled") e[k] = v;
+    else if (v !== null && v !== undefined && v !== false) e.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k !== null && k !== undefined && k !== false) e.append(k.nodeType ? k : String(k));
+  return e;
+}
+function obj(o, k) { if (!o[k] || typeof o[k] !== "object" || Array.isArray(o[k])) o[k] = {}; return o[k]; }
+function arr(o, k) { if (!Array.isArray(o[k])) o[k] = []; return o[k]; }
+function prune(o, k) { if (o[k] && typeof o[k] === "object" && !Array.isArray(o[k]) && !Object.keys(o[k]).length) delete o[k]; }
+function touch() { dirty = true; status("Unsaved changes", ""); }
+function status(t, cls) { const s = $("#status"); s.textContent = t; s.className = cls || ""; }
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, {...opts, headers: {"X-DimSwap-Token": TOKEN, ...(opts.headers || {})}});
+  if (r.status === 401) { $("#gatemsg").textContent = "This session expired or the link is invalid. Run /dimswap editor again."; $("#gate").hidden = false; throw new Error("unauthorized"); }
+  const body = await r.text();
+  if (!r.ok) { let m = body; try { m = JSON.parse(body).error; } catch {} throw new Error(m); }
+  return body;
+}
+
+async function load() {
+  if (!TOKEN) { $("#gate").hidden = false; return; }
+  history.replaceState(null, "", location.pathname + location.hash);
+  try {
+    const [c, m] = await Promise.all([api("/api/config"), api("/api/meta")]);
+    original = c; cfg = JSON.parse(c); meta = JSON.parse(m);
+    $("#dims").replaceChildren(...meta.dimensions.map(d => h("option", {value: d})));
+    dirty = false; status("Loaded", "ok"); render();
+  } catch (e) { if (e.message !== "unauthorized") status("Load failed: " + e.message, "bad"); }
+}
+
+async function save() {
+  let text;
+  if (tab === "raw") {
+    text = $("#raw").value;
+    try { cfg = JSON.parse(text); } catch (e) { status("Invalid JSON: " + e.message, "bad"); return; }
+  }
+  text = JSON.stringify(cfg, null, 2);
+  status("Saving…", "");
+  try {
+    const res = JSON.parse(await api("/api/config", {method: "POST", body: text, headers: {"Content-Type": "application/json"}}));
+    original = text; dirty = false;
+    if (res.restartNeeded) restartNeeded = true;
+    if (restartNeeded) status("Saved ✓ — alias changes apply after a server restart", "warn");
+    else status("Saved and reloaded ✓", "ok");
+    render();
+  } catch (e) { if (e.message !== "unauthorized") status("Save failed: " + e.message, "bad"); }
+}
+
+/* ---------- widgets ---------- */
+function dimList(list, onChange) {
+  const input = h("input", {type: "text", list: "dims", placeholder: "namespace:dimension"});
+  const add = () => { const v = input.value.trim(); if (v && !list.includes(v)) { list.push(v); onChange(); } input.value = ""; };
+  input.addEventListener("keydown", e => { if (e.key === "Enter") add(); });
+  return h("div", {},
+    h("div", {class: "chips"}, list.length ? list.map((d, i) => h("span", {class: "chip"}, d,
+      h("button", {title: "Remove", onclick: () => { list.splice(i, 1); onChange(); }}, "×"))) : h("span", {class: "hint"}, "none")),
+    h("div", {class: "row"}, input, h("button", {class: "btn small", onclick: add}, "Add")));
+}
+function stringList(list, placeholder, onChange) {
+  const input = h("input", {type: "text", placeholder});
+  const add = () => { const v = input.value.trim(); if (v && !list.includes(v)) { list.push(v); onChange(); } input.value = ""; };
+  input.addEventListener("keydown", e => { if (e.key === "Enter") add(); });
+  return h("div", {},
+    h("div", {class: "chips"}, list.length ? list.map((d, i) => h("span", {class: "chip"}, d,
+      h("button", {onclick: () => { list.splice(i, 1); onChange(); }}, "×"))) : h("span", {class: "hint"}, "none")),
+    h("div", {class: "row"}, input, h("button", {class: "btn small", onclick: add}, "Add")));
+}
+function tri(value, onSet) { // value: true / false / undefined (inherit)
+  const mk = (label, v) => h("button", {class: value === v ? "on" : "", onclick: () => onSet(v)}, label);
+  return h("span", {class: "tri"}, mk("inherit", undefined), mk("on", true), mk("off", false));
+}
+function select(options, value, onSet, emptyLabel) {
+  const s = h("select", {onchange: () => onSet(s.value || undefined)},
+    emptyLabel ? h("option", {value: ""}, emptyLabel) : null,
+    options.map(o => h("option", {value: o}, o)));
+  s.value = value || "";
+  return s;
+}
+
+/* ---------- tabs ---------- */
+const TABS = {
+  groups: ["Groups", renderGroups],
+  global: ["Global", renderGlobal],
+  aliases: ["Aliases", renderAliases],
+  players: ["Players", renderPlayers],
+  raw: ["Raw JSON", renderRaw],
+};
+function render() {
+  clearTimeout(playersTimer);
+  if (tab === "players") playersTimer = setTimeout(refreshPlayers, 5000);
+  $("#tabs").replaceChildren(...Object.entries(TABS).map(([k, [label]]) =>
+    h("button", {class: tab === k ? "on" : "", onclick: () => switchTab(k)}, label)));
+  $("#main").replaceChildren(...[].concat(TABS[tab][1]()));
+}
+function switchTab(k) {
+  if (tab === "raw") {
+    try { cfg = JSON.parse($("#raw").value); } catch (e) { status("Fix the JSON before leaving Raw: " + e.message, "bad"); return; }
+  }
+  tab = k; render();
+}
+function rerender() { touch(); render(); }
+
+function renderGroups() {
+  const groups = obj(cfg, "groups");
+  const out = [];
+  const nameIn = h("input", {type: "text", placeholder: "new group name"});
+  out.push(h("div", {class: "card"}, h("h2", {}, "Add group"),
+    h("p", {class: "hint"}, "Each group has its own inventory, ender chest, XP and so on. Dimensions not in any group fall into \"default\"."),
+    h("div", {class: "row"}, nameIn, h("button", {class: "btn", onclick: () => {
+      const n = nameIn.value.trim(); if (!n || groups[n]) return; groups[n] = []; rerender();
+    }}, "Add"))));
+  for (const name of Object.keys(groups)) out.push(groupCard(name));
+  return out;
+}
+
+function groupCard(name) {
+  const groups = cfg.groups;
+  const dims = Array.isArray(groups[name]) ? groups[name] : (groups[name] = []);
+  const ov = (cfg.groupOverrides || {})[name] || {};
+  const rules = ((cfg.groupGameRules || {}).rules || {})[name] || {};
+  const portals = (cfg.groupPortals || {})[name] || {};
+  const opGroups = arr(cfg, "opGroups");
+  const set = (section, key, v) => {
+    const o = obj(cfg, section);
+    if (v === undefined || v === "") delete o[key]; else o[key] = v;
+    prune(cfg, section); rerender();
+  };
+
+  const ruleRows = Object.entries(rules).map(([r, v]) => {
+    const info = meta.gamerules[r];
+    const input = info && info.type === "bool"
+      ? select(["true", "false"], String(v), nv => { rules[r] = nv; touch(); })
+      : h("input", {type: info && info.type === "int" ? "number" : "text", value: String(v), onchange: e => { rules[r] = e.target.value; touch(); }});
+    return h("tr", {}, h("td", {}, r, info ? null : h("span", {class: "hint"}, " (unknown)")), h("td", {}, input),
+      h("td", {class: "hint"}, info ? "global: " + info.global : ""),
+      h("td", {}, h("button", {class: "btn small danger", onclick: () => {
+        delete rules[r];
+        const all = obj(obj(cfg, "groupGameRules"), "rules"); if (!Object.keys(rules).length) delete all[name];
+        rerender();
+      }}, "Remove")));
+  });
+  const ruleKeys = Object.keys(meta.gamerules).filter(k => !(k in rules));
+  const ruleSel = select(ruleKeys, "", () => {}, "add gamerule…");
+  const addRule = () => {
+    const r = ruleSel.value; if (!r) return;
+    const all = obj(obj(cfg, "groupGameRules"), "rules");
+    obj(all, name)[r] = meta.gamerules[r].global; rerender();
+  };
+
+  return h("div", {class: "card"},
+    h("h2", {}, name,
+      name !== "default" ? h("button", {class: "btn small", onclick: () => {
+        const nn = prompt("Rename group '" + name + "' to:", name); if (!nn || nn === name || groups[nn]) return;
+        renameGroup(name, nn.trim()); rerender();
+      }}, "Rename") : null,
+      h("button", {class: "btn small danger", onclick: () => {
+        if (!confirm("Delete group '" + name + "' and its settings? (Player data stays on disk.)")) return;
+        deleteGroup(name); rerender();
+      }}, "Delete")),
+    h("h3", {}, "Dimensions"), dimList(dims, rerender),
+    h("h3", {}, "Basics"),
+    h("div", {class: "row"},
+      h("label", {}, "Difficulty "), select(DIFFS, (cfg.groupDifficulty || {})[name], v => set("groupDifficulty", name, v), "server (" + meta.serverDifficulty + ")"),
+      h("label", {}, " Default gamemode "), select(MODES, (cfg.groupGameModes || {})[name], v => set("groupGameModes", name, v), "none"),
+      h("label", {}, " Tab label "), h("input", {type: "text", value: (cfg.tabLabels || {})[name] || "", placeholder: name, onchange: e => set("tabLabels", name, e.target.value.trim())})),
+    h("div", {class: "row"}, h("label", {class: "chk"}, h("input", {type: "checkbox", checked: opGroups.includes(name), onchange: e => {
+      const i = opGroups.indexOf(name); if (e.target.checked && i < 0) opGroups.push(name); if (!e.target.checked && i >= 0) opGroups.splice(i, 1); touch();
+    }}), "Auto-op players while they are in this group")),
+    h("h3", {}, "Portals"),
+    h("p", {class: "hint"}, "Which of this group's dimensions acts as its Nether / End. Empty = cross-group portals are blocked."),
+    h("div", {class: "row"},
+      "Nether ", h("input", {type: "text", list: "dims", value: portals.nether || "", onchange: e => setPortal(name, "nether", e.target.value.trim())}),
+      " End ", h("input", {type: "text", list: "dims", value: portals.end || "", onchange: e => setPortal(name, "end", e.target.value.trim())})),
+    h("h3", {}, "What is kept separate (overrides global)"),
+    h("div", {class: "grid"}, SAVE_KEYS.map(k => h("div", {class: "row"}, h("span", {style: "min-width:84px"}, k), tri(ov[k], v => {
+      const o = obj(obj(cfg, "groupOverrides"), name);
+      if (v === undefined) delete o[k]; else o[k] = v;
+      prune(cfg.groupOverrides, name); prune(cfg, "groupOverrides"); rerender();
+    })))),
+    h("h3", {}, "Gamerules"),
+    (cfg.groupGameRules || {}).enabled ? null : h("p", {class: "hint"}, "Per-group gamerules are OFF globally — turn them on in the Global tab."),
+    ruleRows.length ? h("table", {}, h("tr", {}, h("th", {}, "Rule"), h("th", {}, "Value"), h("th", {}, ""), h("th", {}, "")), ruleRows) : h("p", {class: "hint"}, "No overrides."),
+    h("div", {class: "row"}, ruleSel, h("button", {class: "btn small", onclick: addRule}, "Add")));
+}
+
+function setPortal(group, kind, v) {
+  const p = obj(obj(cfg, "groupPortals"), group);
+  if (v) p[kind] = v; else delete p[kind];
+  prune(cfg.groupPortals, group); prune(cfg, "groupPortals"); touch();
+}
+const PER_GROUP = ["groupOverrides", "groupPortals", "groupGameModes", "groupDifficulty", "tabLabels"];
+function renameGroup(a, b) {
+  const g = {}; for (const [k, v] of Object.entries(cfg.groups)) g[k === a ? b : k] = v; cfg.groups = g;
+  for (const s of PER_GROUP) if (cfg[s] && a in cfg[s]) { cfg[s][b] = cfg[s][a]; delete cfg[s][a]; }
+  const r = (cfg.groupGameRules || {}).rules; if (r && a in r) { r[b] = r[a]; delete r[a]; }
+  if (Array.isArray(cfg.opGroups)) cfg.opGroups = cfg.opGroups.map(x => x === a ? b : x);
+}
+function deleteGroup(a) {
+  delete cfg.groups[a];
+  for (const s of PER_GROUP) if (cfg[s]) delete cfg[s][a];
+  const r = (cfg.groupGameRules || {}).rules; if (r) delete r[a];
+  if (Array.isArray(cfg.opGroups)) cfg.opGroups = cfg.opGroups.filter(x => x !== a);
+}
+
+function renderGlobal() {
+  const save = obj(cfg, "save"), gr = obj(cfg, "groupGameRules"), ed = obj(cfg, "editor");
+  return [
+    h("div", {class: "card"}, h("h2", {}, "Kept separate per group (defaults)"),
+      h("p", {class: "hint"}, "Groups can override each of these in the Groups tab."),
+      h("div", {class: "grid"}, SAVE_KEYS.map(k => h("label", {class: "chk"},
+        h("input", {type: "checkbox", checked: save[k] ?? (k !== "health"), onchange: e => { save[k] = e.target.checked; touch(); }}), k)))),
+    h("div", {class: "card"}, h("h2", {}, "Per-group gamerules"),
+      h("label", {class: "chk"}, h("input", {type: "checkbox", checked: !!gr.enabled, onchange: e => { gr.enabled = e.target.checked; rerender(); }}),
+        "Enable per-group gamerule overrides")),
+    h("div", {class: "card"}, h("h2", {}, "Permanent admins"),
+      h("p", {class: "hint"}, "Players DimSwap never de-ops (auto-op groups)."),
+      stringList(arr(cfg, "permanentAdmins"), "player name", rerender)),
+    h("div", {class: "card"}, h("h2", {}, "Clone blacklists"),
+      h("h3", {}, "Can't be cloned from"), dimList(arr(cfg, "copyFromBlacklist"), rerender),
+      h("h3", {}, "Can't be cloned to"), dimList(arr(cfg, "copyToBlacklist"), rerender)),
+    h("div", {class: "card"}, h("h2", {}, "Web editor"),
+      h("p", {class: "hint"}, "Port and bind address take effect the next time the editor starts (after /dimswap editor stop or a restart)."),
+      h("div", {class: "row"},
+        "Port ", h("input", {type: "number", value: ed.port ?? 8087, onchange: e => { ed.port = +e.target.value; touch(); }}),
+        " Bind ", h("input", {type: "text", value: ed.bindAddress ?? "0.0.0.0", onchange: e => { ed.bindAddress = e.target.value.trim(); touch(); }}),
+        " Public host ", h("input", {type: "text", value: ed.publicHost ?? "", placeholder: "play.example.com", onchange: e => { ed.publicHost = e.target.value.trim(); touch(); }}))),
+  ];
+}
+
+function renderAliases() {
+  const list = arr(cfg, "aliases");
+  const rows = list.map((a, i) => h("tr", {},
+    h("td", {}, h("input", {type: "text", value: a.name || "", onchange: e => { a.name = e.target.value.trim(); touch(); }})),
+    h("td", {}, select(["group", "dimension", "clone"], aliasKind(a), v => setAliasKind(a, v))),
+    h("td", {}, aliasKind(a) === "group"
+      ? select(Object.keys(cfg.groups || {}), a.group, v => { if (v) a.group = v; else delete a.group; touch(); }, "pick group…")
+      : h("input", {type: "text", list: "dims", value: a.dimension || a.source || "", onchange: e => { delete a.source; a.dimension = e.target.value.trim(); touch(); }})),
+    h("td", {}, select(MODES, a.gamemode, v => { if (v) a.gamemode = v; else delete a.gamemode; touch(); }, "keep")),
+    h("td", {}, h("input", {type: "number", min: 0, max: 4, value: a.permissionLevel ?? 0, style: "width:60px", onchange: e => { a.permissionLevel = +e.target.value; touch(); }})),
+    h("td", {}, h("button", {class: "btn small danger", onclick: () => { list.splice(i, 1); rerender(); }}, "Remove"))));
+  return [restartNeeded ? h("div", {class: "banner"}, "Alias changes are saved but only take effect after a server restart.") : null,
+    h("div", {class: "card"}, h("h2", {}, "Command aliases"),
+    h("p", {class: "hint"}, "Each alias becomes its own /command (e.g. /creative). \"group\" sends players back to where they last were in that group (first visit: the group's spawn). \"dimension\" always goes to one fixed dimension. \"clone\" clones from a dimension. Perm = op level needed (0 = everyone). Changes need a server restart."),
+    h("table", {}, h("tr", {}, ["Command", "Goes to", "Target", "Gamemode", "Perm", ""].map(t => h("th", {}, t))), rows),
+    h("div", {class: "row"}, h("button", {class: "btn", onclick: () => { list.push({name: "", type: "go", group: Object.keys(cfg.groups || {})[0] || "", permissionLevel: 0}); rerender(); }}, "Add alias")))].filter(Boolean);
+}
+
+function aliasKind(a) { return a.type === "clone" ? "clone" : (a.group !== undefined ? "group" : "dimension"); }
+function setAliasKind(a, k) {
+  if (k === "clone") { a.type = "clone"; delete a.group; a.dimension = a.dimension || ""; }
+  else if (k === "group") { a.type = "go"; delete a.dimension; delete a.source; a.group = a.group || Object.keys(cfg.groups || {})[0] || ""; }
+  else { a.type = "go"; delete a.group; a.dimension = a.dimension || ""; }
+  rerender();
+}
+
+async function refreshPlayers() {
+  try { players = JSON.parse(await api("/api/players")); playersErr = ""; }
+  catch (e) { if (e.message === "unauthorized") return; playersErr = e.message; }
+  if (tab === "players") render();
+}
+function renderPlayers() {
+  if (!players.length && !playersErr && !renderPlayers.loaded) { renderPlayers.loaded = true; refreshPlayers(); }
+  const byGroup = {};
+  for (const p of players) (byGroup[p.group] ||= []).push(p);
+  const groups = Object.keys(cfg.groups || {});
+  for (const g of Object.keys(byGroup)) if (!groups.includes(g)) groups.push(g);
+  return [
+    h("div", {class: "card"}, h("h2", {}, "Online players ", h("span", {class: "pill"}, players.length)),
+      h("p", {class: "hint"}, playersErr ? "Refresh failed: " + playersErr : "Updates every 5 seconds."),
+      h("div", {class: "chips"}, groups.map(g => h("span", {class: "pill"}, g + ": " + (byGroup[g] || []).length)))),
+    ...groups.filter(g => byGroup[g]).map(g => h("div", {class: "card"}, h("h2", {}, g),
+      h("table", {}, h("tr", {}, ["Player", "Dimension", "Gamemode", "Position"].map(t => h("th", {}, t))),
+        byGroup[g].sort((a, b) => a.name.localeCompare(b.name)).map(p => h("tr", {},
+          h("td", {}, p.name), h("td", {class: "mono"}, p.dimension), h("td", {}, p.gamemode),
+          h("td", {class: "mono"}, p.x + ", " + p.y + ", " + p.z))))))
+  ];
+}
+
+function renderRaw() {
+  return h("div", {class: "card"}, h("h2", {}, "config/dimswap.json"),
+    h("p", {class: "hint"}, "Edit directly. Save validates it; the previous file is kept as dimswap.json.bak."),
+    h("textarea", {id: "raw", spellcheck: "false", oninput: touch}, JSON.stringify(cfg, null, 2)));
+}
+
+$("#save").onclick = save;
+$("#revert").onclick = () => { if (!dirty || confirm("Discard unsaved changes?")) { cfg = JSON.parse(original); dirty = false; status("Reverted", ""); render(); } };
+addEventListener("beforeunload", e => { if (dirty) e.preventDefault(); });
+// Tab closed → ask the server to shut the editor down (cancelled if the page reloads).
+addEventListener("pagehide", () => { if (TOKEN) fetch("/api/close", {method: "POST", keepalive: true, headers: {"X-DimSwap-Token": TOKEN}}); });
+addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); } });
+load();
+</script>
+</body>
+</html>

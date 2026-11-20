@@ -1,0 +1,23 @@
+// Loader-independent code: compiles against vanilla only. The loader modules compile these
+// sources again themselves (so mixins get remapped/refmapped per loader); this project
+// exists to type-check the shared code and to hold its resources.
+plugins {
+    id 'net.neoforged.moddev'
+}
+
+base {
+    archivesName = "${mod_id}-common"
+}
+
+neoForge {
+    neoFormVersion = project.neoform_version
+    parchment {
+        mappingsVersion = project.parchment_mappings_version
+        minecraftVersion = project.parchment_minecraft_version
+    }
+}
+
+dependencies {
+    compileOnly "net.fabricmc:sponge-mixin:${sponge_mixin_version}"
+    compileOnly "io.github.llamalad7:mixinextras-common:${mixinextras_version}"
+}

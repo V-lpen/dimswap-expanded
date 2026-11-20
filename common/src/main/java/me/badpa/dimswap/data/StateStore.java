@@ -1,0 +1,47 @@
+package me.badpa.dimswap.data;
+
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerPlayer;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Persists per-group player snapshots inside the player's persistent NBT.
+ * Each player carries a "DimSwap" compound, keyed by group name → snapshot.
+ */
+public final class StateStore {
+    private static final String ROOT_KEY = "DimSwap";
+
+    private StateStore() {}
+
+    public static void save(ServerPlayer player, String group, PlayerState state) {
+        CompoundTag root = root(player);
+        root.put(group, state.toNbt());
+    }
+
+    @Nullable
+    public static PlayerState load(ServerPlayer player, String group) {
+        CompoundTag root = root(player);
+        if (!root.contains(group, Tag.TAG_COMPOUND)) return null;
+        return PlayerState.fromNbt(root.getCompound(group));
+    }
+
+    public static void clear(ServerPlayer player, String group) {
+        CompoundTag root = root(player);
+        root.remove(group);
+    }
+
+    public static boolean has(ServerPlayer player, String group) {
+        return root(player).contains(group, Tag.TAG_COMPOUND);
+    }
+
+    private static CompoundTag root(ServerPlayer player) {
+        CompoundTag data = PData.get(player);
+        if (!data.contains(ROOT_KEY, Tag.TAG_COMPOUND)) {
+            CompoundTag fresh = new CompoundTag();
+            data.put(ROOT_KEY, fresh);
+            return fresh;
+        }
+        return data.getCompound(ROOT_KEY);
+    }
+}

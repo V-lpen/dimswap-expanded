@@ -1,0 +1,46 @@
+plugins {
+    id 'fabric-loom'
+}
+
+base {
+    archivesName = "${mod_id}-fabric"
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    mappings loom.layered {
+        officialMojangMappings()
+        parchment("org.parchmentmc.data:parchment-${parchment_minecraft_version}:${parchment_mappings_version}@zip")
+    }
+    modImplementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+
+
+    // Optional accessory-slot mods: compile against their APIs only.
+    modCompileOnly("maven.modrinth:trinkets:3.10.0") { transitive = false }
+    modCompileOnly("org.ladysnake.cardinal-components-api:cardinal-components-base:6.1.1") { transitive = false }
+    modCompileOnly("org.ladysnake.cardinal-components-api:cardinal-components-entity:6.1.1") { transitive = false }
+    modCompileOnly("io.wispforest:accessories-fabric:1.1.0-beta.54+1.21.1") { transitive = false }
+}
+
+loom {
+    runs {
+        server {
+            serverWithGui()
+            runDir 'run'
+        }
+    }
+}
+
+// Compile the shared sources as part of this module so the mixins are refmapped for Fabric.
+tasks.named('compileJava') {
+    source(project(':common').sourceSets.main.allSource)
+}
+
+processResources {
+    from project(':common').sourceSets.main.resources
+    var props = [mod_id: mod_id, mod_name: mod_name, mod_license: mod_license, mod_version: version,
+                 mod_authors: mod_authors, mod_description: mod_description, minecraft_version: minecraft_version]
+    inputs.properties props
+    filesMatching('fabric.mod.json') { expand props }
+}
