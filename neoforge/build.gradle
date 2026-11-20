@@ -30,6 +30,11 @@ neoForge {
 dependencies {
     compileOnly "net.fabricmc:sponge-mixin:${sponge_mixin_version}"
     compileOnly "io.github.llamalad7:mixinextras-common:${mixinextras_version}"
+
+    // Curios soft dep (optional): compile against the API only. Pass -PcuriosRuntime to put the
+    // full mod on the dev run classpath (never bundled).
+    compileOnly "top.theillusivec4.curios:curios-neoforge:${curios_version}:api"
+    if (project.hasProperty('curiosRuntime')) runtimeOnly "top.theillusivec4.curios:curios-neoforge:${curios_version}"
 }
 
 // Compile the shared sources as part of this module.

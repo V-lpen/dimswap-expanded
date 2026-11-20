@@ -11,6 +11,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class StateStore {
     private static final String ROOT_KEY = "DimSwap";
+    private static final String ACTIVE_KEY = "ActiveGroup";
 
     private StateStore() {}
 
@@ -29,6 +30,17 @@ public final class StateStore {
     public static void clear(ServerPlayer player, String group) {
         CompoundTag root = root(player);
         root.remove(group);
+    }
+
+    /** The group whose state the player's LIVE inventory/xp/etc currently belongs to, or null if unknown. */
+    @Nullable
+    public static String getActive(ServerPlayer player) {
+        CompoundTag root = root(player);
+        return root.contains(ACTIVE_KEY) ? root.getStringOr(ACTIVE_KEY, null) : null;
+    }
+
+    public static void setActive(ServerPlayer player, String group) {
+        root(player).putString(ACTIVE_KEY, group);
     }
 
     public static boolean has(ServerPlayer player, String group) {

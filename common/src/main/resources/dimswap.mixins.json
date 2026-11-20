@@ -10,6 +10,7 @@
     "MinecraftServerAccessor",
     "MinecraftServerMixin",
     "PersistentEntitySectionManagerAccessor",
+    "PlayerAdvancementsMixin",
     "PlayerListClockMixin",
     "ServerClockInstanceMixin",
     "ServerClockManagerAccessor",
@@ -19,7 +20,8 @@
     "ServerLevelDifficultyMixin",
     "ServerPlayerMixin",
     "TimeCommandMixin",
-    "WeatherCommandMixin"
+    "WeatherCommandMixin",
+    "WorldBorderCommandMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -1,6 +1,10 @@
 package me.badpa.dimswap.neoforge;
 
 import me.badpa.dimswap.compat.SlotCompat;
+import me.badpa.dimswap.config.Config;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerPlayer;
+import org.jetbrains.annotations.Nullable;
 import me.badpa.dimswap.platform.Platform;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -15,6 +19,16 @@ import java.util.List;
 
 public final class NeoForgePlatform implements Platform {
     private final ModContainer container;
+    private final boolean curios = ModList.get().isLoaded("curios");
+
+    private final List<SlotCompat> slotCompats = List.of(new SlotCompat() {
+        public String tagKey() { return "Curios"; }
+        public boolean enabled(Config.SaveFlags f) { return curios && f.curios; }
+        @Nullable public Tag save(ServerPlayer p) { return CuriosCompat.save(p); }
+        public void load(ServerPlayer p, Tag t) { CuriosCompat.load(p, t); }
+        public void clear(ServerPlayer p) { CuriosCompat.clear(p); }
+    });
+
     NeoForgePlatform(ModContainer container) {
         this.container = container;
     }
@@ -27,8 +41,7 @@ public final class NeoForgePlatform implements Platform {
 
     @Override public String loaderName() { return "neoforge"; }
 
-    /** No 26.3 build of Curios yet. */
-    @Override public List<SlotCompat> slotCompats() { return List.of(); }
+    @Override public List<SlotCompat> slotCompats() { return slotCompats; }
 
     @Override public void fireLevelLoad(MinecraftServer server, ServerLevel level) {
         NeoForge.EVENT_BUS.post(new LevelEvent.Load(level));

@@ -11,6 +11,7 @@ import me.badpa.dimswap.data.PlayerState;
 import me.badpa.dimswap.data.ReturnContext;
 import me.badpa.dimswap.data.SpawnPointStore;
 import me.badpa.dimswap.data.StateStore;
+import me.badpa.dimswap.perm.Perms;
 import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -51,49 +52,42 @@ public class DimSwapCommands {
     public static void register(CommandDispatcher<CommandSourceStack> d) {
 
         d.register(Commands.literal("dimswap")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(src -> true) // each subcommand checks its own node
                 .then(Commands.literal("go")
+                        .requires(src -> Perms.check(src, "dimswap.command.go", 2))
                         .then(Commands.argument("dim", DimensionArgument.dimension())
                                 .executes(DimSwapCommands::executeGo)
                                 .then(Commands.argument("gamemode", StringArgumentType.word())
                                         .executes(DimSwapCommands::executeGoWithGamemode))))
                 .then(Commands.literal("reload")
+                        .requires(src -> Perms.check(src, "dimswap.command.reload", 2))
                         .executes(DimSwapCommands::executeReload))
                 .then(Commands.literal("status")
+                        .requires(src -> Perms.check(src, "dimswap.command.status", 2))
                         .executes(DimSwapCommands::executeStatusSelf)
                         .then(Commands.argument("player", EntityArgument.player())
                                 .executes(DimSwapCommands::executeStatusOther)))
                 .then(Commands.literal("reset")
+                        .requires(src -> Perms.check(src, "dimswap.command.reset", 2))
                         .then(Commands.argument("player", EntityArgument.player())
                                 .then(Commands.argument("group", StringArgumentType.word())
                                         .executes(DimSwapCommands::executeReset))))
                 .then(Commands.literal("clone")
-                        .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
+                        .requires(src -> Perms.check(src, "dimswap.command.clone", 4))
                         .then(Commands.argument("source", DimensionArgument.dimension())
                                 .then(Commands.argument("target", DimensionArgument.dimension())
                                         .executes(DimSwapCommands::executeClone))))
                 .then(Commands.literal("import")
-                        .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
+                        .requires(src -> Perms.check(src, "dimswap.command.import", 4))
                         .then(Commands.argument("dim", DimensionArgument.dimension())
                                 .executes(DimSwapCommands::executeImport))));
 
         // Register config-driven aliases. Restart server to refresh after editing aliases.
         for (Config.Alias alias : Config.aliases()) {
             d.register(Commands.literal(alias.name())
-                    .requires(Commands.hasPermission(permissionCheck(alias.permissionLevel())))
+                    .requires(src -> Perms.check(src, "dimswap.alias." + alias.name(), alias.permissionLevel()))
                     .executes(ctx -> runAlias(ctx, alias)));
         }
-    }
-
-    /** Map a classic 0-4 op level onto 26.x permission checks. */
-    private static net.minecraft.server.permissions.PermissionCheck permissionCheck(int level) {
-        return switch (Math.max(0, Math.min(4, level))) {
-            case 0 -> Commands.LEVEL_ALL;
-            case 1 -> Commands.LEVEL_MODERATORS;
-            case 2 -> Commands.LEVEL_GAMEMASTERS;
-            case 3 -> Commands.LEVEL_ADMINS;
-            default -> Commands.LEVEL_OWNERS;
-        };
     }
 
     private static int runAlias(CommandContext<CommandSourceStack> ctx, Config.Alias alias) {
@@ -118,7 +112,7 @@ public class DimSwapCommands {
 
     private static int executeReload(CommandContext<CommandSourceStack> ctx) {
         Config.load();
-        me.badpa.dimswap.events.DifficultySync.syncAll(ctx.getSource().getServer());
+        DimSwap.afterConfigChange(ctx.getSource().getServer());
         ctx.getSource().sendSuccess(() -> Component.literal(
                 "DimSwap config reloaded. (Restart the server to pick up new aliases.)"), true);
         return 1;
@@ -156,6 +150,10 @@ public class DimSwapCommands {
     private static int executeReset(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         Collection<ServerPlayer> players = EntityArgument.getPlayers(ctx, "player");
         String group = StringArgumentType.getString(ctx, "group");
+        if (!Config.groups().containsKey(group)) {
+            ctx.getSource().sendFailure(Component.literal("Unknown group '" + group + "'."));
+            return 0;
+        }
         for (ServerPlayer p : players) {
             StateStore.clear(p, group);
         }

@@ -54,6 +54,11 @@ public final class DimSwapNeoForge {
     }
 
     @SubscribeEvent
+    public void onServerStarted(net.neoforged.neoforge.event.server.ServerStartedEvent event) {
+        DimSwap.onServerStarted(event.getServer());
+    }
+
+    @SubscribeEvent
     public void onServerTick(ServerTickEvent.Pre event) {
         DimSwap.onServerTick(event.getServer());
     }

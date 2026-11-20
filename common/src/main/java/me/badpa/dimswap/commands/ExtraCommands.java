@@ -7,6 +7,7 @@ import com.mojang.brigadier.suggestion.SuggestionProvider;
 import me.badpa.dimswap.DimSwap;
 import me.badpa.dimswap.config.Config;
 import me.badpa.dimswap.gamerules.GroupGameRules;
+import me.badpa.dimswap.perm.Perms;
 import me.badpa.dimswap.worlds.DimSwapWorlds;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
@@ -50,9 +51,9 @@ public final class ExtraCommands {
 
     public static void register(CommandDispatcher<CommandSourceStack> d) {
         d.register(Commands.literal("dimswap")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(src -> true) // each subcommand checks its own node
                 .then(Commands.literal("world")
-                        .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
+                        .requires(src -> Perms.check(src, "dimswap.command.world", 4))
                         .then(Commands.literal("list").executes(ExtraCommands::worldList))
                         .then(Commands.literal("create")
                                 .then(Commands.argument("name", StringArgumentType.word())
@@ -67,22 +68,40 @@ public final class ExtraCommands {
                                 .then(Commands.argument("name", StringArgumentType.word()).suggests(CREATED)
                                         .executes(ExtraCommands::worldDelete))))
                 .then(Commands.literal("gamemode")
+                        .requires(src -> Perms.check(src, "dimswap.command.gamemode", 2))
                         .then(Commands.argument("group", StringArgumentType.word()).suggests(GROUPS)
                                 .executes(ExtraCommands::modeQuery)
                                 .then(Commands.argument("gamemode", StringArgumentType.word())
                                         .suggests((c, b) -> SharedSuggestionProvider.suggest(new String[]{"survival", "creative", "adventure", "spectator", "reset"}, b))
                                         .executes(ExtraCommands::modeSet))))
                 .then(Commands.literal("difficulty")
+                        .requires(src -> Perms.check(src, "dimswap.command.difficulty", 2))
                         .then(Commands.argument("group", StringArgumentType.word()).suggests(GROUPS)
                                 .executes(ExtraCommands::diffQuery)
                                 .then(Commands.argument("difficulty", StringArgumentType.word())
                                         .suggests((c, b) -> SharedSuggestionProvider.suggest(new String[]{"peaceful", "easy", "normal", "hard", "reset"}, b))
                                         .executes(ExtraCommands::diffSet))))
                 .then(Commands.literal("editor")
-                        .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
+                        .requires(src -> Perms.check(src, "dimswap.command.editor", 4))
                         .executes(ExtraCommands::editorOpen)
                         .then(Commands.literal("stop").executes(ExtraCommands::editorStop)))
+                .then(Commands.literal("advancements")
+                        .requires(src -> Perms.check(src, "dimswap.command.advancements", 2))
+                        .then(Commands.argument("group", StringArgumentType.word()).suggests(GROUPS)
+                                .executes(ExtraCommands::advQuery)
+                                .then(Commands.argument("mode", StringArgumentType.word())
+                                        .suggests((c, b) -> SharedSuggestionProvider.suggest(new String[]{"lock", "allow", "reset"}, b))
+                                        .executes(ExtraCommands::advSet))))
+                .then(Commands.literal("border")
+                        .requires(src -> Perms.check(src, "dimswap.command.border", 2))
+                        .then(Commands.argument("group", StringArgumentType.word()).suggests(GROUPS)
+                                .executes(ExtraCommands::borderQuery)
+                                .then(Commands.literal("set")
+                                        .then(Commands.argument("size", com.mojang.brigadier.arguments.DoubleArgumentType.doubleArg(1.0, 5.999997E7))
+                                                .executes(ExtraCommands::borderSet)))
+                                .then(Commands.literal("reset").executes(ExtraCommands::borderReset))))
                 .then(Commands.literal("gamerule")
+                        .requires(src -> Perms.check(src, "dimswap.command.gamerule", 2))
                         .then(Commands.argument("group", StringArgumentType.word()).suggests(GROUPS)
                                 .executes(ExtraCommands::ruleList)
                                 .then(Commands.argument("rule", IdentifierArgument.id()).suggests(RULES)
@@ -97,6 +116,11 @@ public final class ExtraCommands {
     private static int worldCreate(CommandContext<CommandSourceStack> ctx, String typeName, String mode) {
         String name = StringArgumentType.getString(ctx, "name");
         String group = StringArgumentType.getString(ctx, "group");
+        if (!Config.validGroupName(group)) {
+            ctx.getSource().sendFailure(Component.literal("Invalid group name '" + group
+                    + "'. Use A-Z a-z 0-9 _ . - (max 32); some names are reserved."));
+            return 0;
+        }
         if (mode != null && net.minecraft.world.level.GameType.byName(mode, null) == null) {
             ctx.getSource().sendFailure(Component.literal("Unknown gamemode '" + mode + "'. Use survival, creative, adventure or spectator."));
             return 0;
@@ -124,6 +148,7 @@ public final class ExtraCommands {
                         + "' in dimswap.json failed: " + e.getMessage()));
                 return;
             }
+            me.badpa.dimswap.gamerules.GroupBorder.applyPresets(server);
             ctx.getSource().sendSuccess(() -> Component.literal("Created " + type.name().toLowerCase(Locale.ROOT)
                     + " world " + key.identifier() + " in group '" + group + "'"
                     + (mode != null ? " (default gamemode " + mode + ")" : "") + ". Go there with /dimswap go " + key.identifier()), true);
@@ -175,7 +200,8 @@ public final class ExtraCommands {
     }
 
     private static int diffSet(CommandContext<CommandSourceStack> ctx) {
-        String group = StringArgumentType.getString(ctx, "group");
+        String group = knownGroup(ctx);
+        if (group == null) return 0;
         String value = StringArgumentType.getString(ctx, "difficulty").toLowerCase(Locale.ROOT);
         boolean reset = value.equals("reset");
         if (!reset && net.minecraft.world.Difficulty.byName(value) == null) {
@@ -245,7 +271,8 @@ public final class ExtraCommands {
     }
 
     private static int modeSet(CommandContext<CommandSourceStack> ctx) {
-        String group = StringArgumentType.getString(ctx, "group");
+        String group = knownGroup(ctx);
+        if (group == null) return 0;
         String mode = StringArgumentType.getString(ctx, "gamemode");
         boolean reset = mode.equals("reset");
         if (!reset && net.minecraft.world.level.GameType.byName(mode, null) == null) {
@@ -261,6 +288,99 @@ public final class ExtraCommands {
         ctx.getSource().sendSuccess(() -> Component.literal(reset
                 ? "Removed default gamemode from group '" + group + "'."
                 : "Group '" + group + "' now defaults to " + mode + " (first visit, or every visit if the group doesn't save gamemode)."), true);
+        return 1;
+    }
+
+    // ── Advancement lock ────────────────────────────────────────────────────
+
+    /** The {@code group} argument if it is a configured group, else null after telling the sender. */
+    private static String knownGroup(CommandContext<CommandSourceStack> ctx) {
+        String group = StringArgumentType.getString(ctx, "group");
+        if (!Config.groups().containsKey(group)) {
+            ctx.getSource().sendFailure(Component.literal("Unknown group '" + group + "'. Known: "
+                    + String.join(", ", Config.groups().keySet())));
+            return null;
+        }
+        return group;
+    }
+
+    private static int advQuery(CommandContext<CommandSourceStack> ctx) {
+        String group = knownGroup(ctx);
+        if (group == null) return 0;
+        boolean locked = Config.advancementsLocked(group);
+        ctx.getSource().sendSuccess(() -> Component.literal("Advancements in group '" + group + "': "
+                + (locked ? "LOCKED (nobody can earn them there)" : "allowed")), false);
+        return locked ? 1 : 0;
+    }
+
+    private static int advSet(CommandContext<CommandSourceStack> ctx) {
+        String group = knownGroup(ctx);
+        if (group == null) return 0;
+        String mode = StringArgumentType.getString(ctx, "mode").toLowerCase(Locale.ROOT);
+        Boolean value;
+        switch (mode) {
+            case "lock" -> value = Boolean.TRUE;
+            case "allow" -> value = Boolean.FALSE;
+            case "reset" -> value = null;
+            default -> {
+                ctx.getSource().sendFailure(Component.literal("Use lock, allow or reset."));
+                return 0;
+            }
+        }
+        try {
+            Config.setAdvancementLock(group, value);
+        } catch (IOException e) {
+            ctx.getSource().sendFailure(Component.literal("Failed to write config/dimswap.json: " + e.getMessage()));
+            return 0;
+        }
+        boolean now = Config.advancementsLocked(group);
+        ctx.getSource().sendSuccess(() -> Component.literal("Advancements in group '" + group + "' are now "
+                + (now ? "locked" : "allowed") + (value == null ? " (default)." : ".")), true);
+        return 1;
+    }
+
+    // ── World border ────────────────────────────────────────────────────────
+
+    private static int borderQuery(CommandContext<CommandSourceStack> ctx) {
+        String group = knownGroup(ctx);
+        if (group == null) return 0;
+        Config.BorderSettings b = Config.groupBorder(group);
+        var firstDim = Config.firstDimOf(group);
+        var level = firstDim == null ? null : ctx.getSource().getServer().getLevel(firstDim);
+        String now = level == null ? "?" : String.format(Locale.ROOT, "%.0f", level.getWorldBorder().getSize());
+        ctx.getSource().sendSuccess(() -> Component.literal("World border of group '" + group + "': "
+                + (b == null ? "no preset" : "preset " + String.format(Locale.ROOT, "%.0f", b.size()))
+                + ", currently " + now + " blocks. /worldborder inside the group changes all its dimensions."), false);
+        return 1;
+    }
+
+    private static int borderSet(CommandContext<CommandSourceStack> ctx) {
+        String group = knownGroup(ctx);
+        if (group == null) return 0;
+        double size = com.mojang.brigadier.arguments.DoubleArgumentType.getDouble(ctx, "size");
+        try {
+            Config.setGroupBorderSize(group, size);
+        } catch (IOException e) {
+            ctx.getSource().sendFailure(Component.literal("Failed to write config/dimswap.json: " + e.getMessage()));
+            return 0;
+        }
+        me.badpa.dimswap.gamerules.GroupBorder.applyPresets(ctx.getSource().getServer());
+        ctx.getSource().sendSuccess(() -> Component.literal("World border of group '" + group + "' set to "
+                + String.format(Locale.ROOT, "%.0f", size) + " blocks."), true);
+        return 1;
+    }
+
+    private static int borderReset(CommandContext<CommandSourceStack> ctx) {
+        String group = knownGroup(ctx);
+        if (group == null) return 0;
+        try {
+            Config.setGroupBorderSize(group, null);
+        } catch (IOException e) {
+            ctx.getSource().sendFailure(Component.literal("Failed to write config/dimswap.json: " + e.getMessage()));
+            return 0;
+        }
+        ctx.getSource().sendSuccess(() -> Component.literal("Removed the border preset of group '" + group
+                + "'. The current border stays until you change it with /worldborder."), true);
         return 1;
     }
 
@@ -314,7 +434,8 @@ public final class ExtraCommands {
     }
 
     private static int ruleSet(CommandContext<CommandSourceStack> ctx) {
-        String group = StringArgumentType.getString(ctx, "group");
+        String group = knownGroup(ctx);
+        if (group == null) return 0;
         String rule = ruleId(ctx);
         String value = StringArgumentType.getString(ctx, "value");
         MinecraftServer server = ctx.getSource().getServer();

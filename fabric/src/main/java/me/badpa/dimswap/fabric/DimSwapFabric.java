@@ -30,6 +30,7 @@ public final class DimSwapFabric implements ModInitializer {
                 DimSwap.onPlayerCopy(oldPlayer, newPlayer, !alive));
 
         ServerLifecycleEvents.SERVER_STARTING.register(DimSwap::onServerStarting);
+        ServerLifecycleEvents.SERVER_STARTED.register(DimSwap::onServerStarted);
         ServerTickEvents.START_SERVER_TICK.register(DimSwap::onServerTick);
         ServerLifecycleEvents.SERVER_STOPPING.register(DimSwap::onServerStopping);
         ServerLifecycleEvents.SERVER_STOPPED.register(DimSwap::onServerStopped);

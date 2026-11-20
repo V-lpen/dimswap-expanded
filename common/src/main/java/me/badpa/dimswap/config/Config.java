@@ -71,6 +71,11 @@ public final class Config {
     private static int editorPort = 8087;
     private static String editorBind = "0.0.0.0";
     private static String editorPublicHost = "";
+    // Per-group advancement lock: true = players can't earn advancements while in that
+    // group. Absent -> locked for every group except the overworld's own group.
+    private static Map<String, Boolean> advancementLock = new HashMap<>();
+    // Per-group world border presets: { "<group>": {size, centerX, centerZ, ...} }.
+    private static Map<String, BorderSettings> groupBorders = new HashMap<>();
     // Bumped on every (re)load so cached per-group GameRules wrappers rebuild.
     private static volatile int generation = 0;
 
@@ -88,11 +93,34 @@ public final class Config {
             String text = Files.readString(configPath());
             JsonObject root = JsonParser.parseString(text).getAsJsonObject();
             parse(root);
+            loadedOnce = true;
             DimSwap.LOGGER.info("DimSwap config loaded: {} groups, {} aliases", groups.size(), aliases.size());
         } catch (Exception e) {
-            DimSwap.LOGGER.error("Failed to load DimSwap config — using defaults", e);
-            applyDefaults();
+            if (loadedOnce) {
+                // A typo in a reload must not throw every player's groups back to "default".
+                DimSwap.LOGGER.error("Failed to reload DimSwap config — keeping the previous settings", e);
+            } else {
+                DimSwap.LOGGER.error("Failed to load DimSwap config — using defaults", e);
+                applyDefaults();
+            }
         }
+    }
+
+    private static boolean loadedOnce = false;
+
+    /** Like {@link #load()} but throws (leaving the previous settings in place) when the file is invalid. */
+    private static synchronized void loadStrict() throws Exception {
+        JsonObject root = JsonParser.parseString(Files.readString(configPath())).getAsJsonObject();
+        parse(root);
+        loadedOnce = true;
+    }
+
+    /** Names that would collide with the keys DimSwap stores next to group snapshots in player data. */
+    private static final Set<String> RESERVED_GROUPS = Set.of("ReturnContext", "SpawnPoints", "ActiveGroup", "OppedByDimSwap");
+
+    /** True if {@code name} can be used as a group name. */
+    public static boolean validGroupName(String name) {
+        return name != null && name.matches("[A-Za-z0-9_.\\-]{1,32}") && !RESERVED_GROUPS.contains(name);
     }
 
     private static void writeDefaults() throws IOException {
@@ -128,6 +156,8 @@ public final class Config {
                     "rules": {}
                   },
                   "groupDifficulty": {},
+                  "advancementLock": {},
+                  "groupBorders": {},
                   "editor": {
                     "port": 8087,
                     "bindAddress": "0.0.0.0",
@@ -139,6 +169,27 @@ public final class Config {
     }
 
     private static void parse(JsonObject root) {
+        Object[] prev = {groups, dimensionToGroup, save, aliases, tabLabels, groupOverrides, copyFromBlacklist,
+                copyToBlacklist, opGroups, permanentAdmins, groupPortals, groupGameRulesEnabled, groupGameRules,
+                groupGameModes, groupDifficulties, advancementLock, groupBorders, editorPort, editorBind, editorPublicHost};
+        try {
+            parse0(root);
+        } catch (RuntimeException e) {
+            groups = cast(prev[0]); dimensionToGroup = cast(prev[1]); save = (SaveFlags) prev[2]; aliases = cast(prev[3]);
+            tabLabels = cast(prev[4]); groupOverrides = cast(prev[5]); copyFromBlacklist = cast(prev[6]);
+            copyToBlacklist = cast(prev[7]); opGroups = cast(prev[8]); permanentAdmins = cast(prev[9]);
+            groupPortals = cast(prev[10]); groupGameRulesEnabled = (Boolean) prev[11]; groupGameRules = cast(prev[12]);
+            groupGameModes = cast(prev[13]); groupDifficulties = cast(prev[14]); advancementLock = cast(prev[15]);
+            groupBorders = cast(prev[16]); editorPort = (Integer) prev[17]; editorBind = (String) prev[18];
+            editorPublicHost = (String) prev[19];
+            throw e;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T cast(Object o) { return (T) o; }
+
+    private static void parse0(JsonObject root) {
         Map<String, List<ResourceKey<Level>>> newGroups = new LinkedHashMap<>();
         Map<ResourceKey<Level>, String> newDimToGroup = new HashMap<>();
 
@@ -146,6 +197,10 @@ public final class Config {
             JsonObject groupsObj = root.getAsJsonObject("groups");
             for (var entry : groupsObj.entrySet()) {
                 String groupName = entry.getKey();
+                if (!validGroupName(groupName)) {
+                    DimSwap.LOGGER.warn("DimSwap: group name '{}' is invalid or reserved (use A-Z a-z 0-9 _ . -, max 32) — skipped", groupName);
+                    continue;
+                }
                 List<ResourceKey<Level>> dims = new ArrayList<>();
                 if (entry.getValue().isJsonArray()) {
                     for (var dimElem : entry.getValue().getAsJsonArray()) {
@@ -290,6 +345,28 @@ public final class Config {
             }
         }
         groupDifficulties = diffs;
+        Map<String, Boolean> locks = new HashMap<>();
+        if (root.has("advancementLock") && root.get("advancementLock").isJsonObject()) {
+            for (var e : root.getAsJsonObject("advancementLock").entrySet()) {
+                if (e.getValue().isJsonPrimitive()) locks.put(e.getKey(), e.getValue().getAsBoolean());
+            }
+        }
+        advancementLock = locks;
+        Map<String, BorderSettings> borders = new HashMap<>();
+        if (root.has("groupBorders") && root.get("groupBorders").isJsonObject()) {
+            for (var e : root.getAsJsonObject("groupBorders").entrySet()) {
+                if (!e.getValue().isJsonObject()) continue;
+                JsonObject b = e.getValue().getAsJsonObject();
+                if (!b.has("size")) continue;
+                borders.put(e.getKey(), new BorderSettings(
+                        Math.max(1.0, Math.min(5.999997E7, b.get("size").getAsDouble())),
+                        b.has("centerX") ? b.get("centerX").getAsDouble() : 0.0,
+                        b.has("centerZ") ? b.get("centerZ").getAsDouble() : 0.0,
+                        b.has("damagePerBlock") ? b.get("damagePerBlock").getAsDouble() : 0.2,
+                        b.has("warningBlocks") ? b.get("warningBlocks").getAsInt() : 5));
+            }
+        }
+        groupBorders = borders;
         int port = 8087; String bind = "0.0.0.0"; String host = "";
         if (root.has("editor") && root.get("editor").isJsonObject()) {
             JsonObject ed = root.getAsJsonObject("editor");
@@ -428,6 +505,43 @@ public final class Config {
         return groupGameRules.getOrDefault(group, Map.of());
     }
 
+    /** Group border preset: size in blocks, centre, and damage settings. */
+    public record BorderSettings(double size, double centerX, double centerZ, double damagePerBlock, int warningBlocks) {}
+
+    @org.jetbrains.annotations.Nullable
+    public static BorderSettings groupBorder(String group) { return groupBorders.get(group); }
+    public static Map<String, BorderSettings> groupBorders() { return Collections.unmodifiableMap(groupBorders); }
+
+    /**
+     * True if players can't earn advancements while in {@code group}. Unless set explicitly,
+     * every group except the overworld's own group is locked, so creative-style groups can't
+     * feed progress into survival.
+     */
+    public static boolean advancementsLocked(String group) {
+        Boolean explicit = advancementLock.get(group);
+        if (explicit != null) return explicit;
+        return !group.equals(groupForDim(Level.OVERWORLD));
+    }
+
+    /** Set (non-null) or clear (null) a group's advancement lock. */
+    public static void setAdvancementLock(String group, @org.jetbrains.annotations.Nullable Boolean locked) throws IOException {
+        editFile(root -> {
+            JsonObject g = child(root, "advancementLock");
+            if (locked == null) g.remove(group); else g.addProperty(group, locked);
+        });
+    }
+
+    /** Set (non-null) or clear (null) a group's world border size. */
+    public static void setGroupBorderSize(String group, @org.jetbrains.annotations.Nullable Double size) throws IOException {
+        editFile(root -> {
+            JsonObject g = child(root, "groupBorders");
+            if (size == null) { g.remove(group); return; }
+            JsonObject b = g.has(group) && g.get(group).isJsonObject() ? g.getAsJsonObject(group) : new JsonObject();
+            b.addProperty("size", size);
+            g.add(group, b);
+        });
+    }
+
     // ── Programmatic edits (commands) ────────────────────────────────────────
 
     /** Read the config file, let {@code edit} mutate it, write it back and reload. */
@@ -517,7 +631,14 @@ public final class Config {
             Files.copy(configPath(), configPath().resolveSibling("dimswap.json.bak"),
                     java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         }
+        String previous = Files.exists(configPath()) ? Files.readString(configPath()) : null;
         Files.writeString(configPath(), GSON.toJson(root));
+        try {
+            loadStrict();
+        } catch (Exception e) {
+            if (previous != null) Files.writeString(configPath(), previous);
+            throw new IllegalArgumentException("Invalid config, nothing was saved: " + e);
+        }
     }
 
     public static String groupGameMode(String group) { return groupGameModes.get(group); }

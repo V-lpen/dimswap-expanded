@@ -192,6 +192,7 @@ function groupCard(name) {
   const ov = (cfg.groupOverrides || {})[name] || {};
   const rules = ((cfg.groupGameRules || {}).rules || {})[name] || {};
   const portals = (cfg.groupPortals || {})[name] || {};
+  const border = (cfg.groupBorders || {})[name] || {};
   const opGroups = arr(cfg, "opGroups");
   const set = (section, key, v) => {
     const o = obj(cfg, section);
@@ -239,6 +240,20 @@ function groupCard(name) {
     h("div", {class: "row"}, h("label", {class: "chk"}, h("input", {type: "checkbox", checked: opGroups.includes(name), onchange: e => {
       const i = opGroups.indexOf(name); if (e.target.checked && i < 0) opGroups.push(name); if (!e.target.checked && i >= 0) opGroups.splice(i, 1); touch();
     }}), "Auto-op players while they are in this group")),
+    h("h3", {}, "Progression and world border"),
+    h("p", {class: "hint"}, "Advancement lock: while a player is in this group nobody can earn advancements (or the recipes they unlock), so nothing earned in a creative group reaches survival. Inherit = locked for every group except the overworld's own."),
+    h("div", {class: "row"}, h("span", {style: "min-width:150px"}, "Advancements locked"),
+      tri((cfg.advancementLock || {})[name], v => {
+        const o = obj(cfg, "advancementLock");
+        if (v === undefined) delete o[name]; else o[name] = v;
+        prune(cfg, "advancementLock"); rerender();
+      })),
+    h("div", {class: "row"},
+      h("span", {style: "min-width:150px"}, "World border (blocks)"),
+      h("input", {type: "number", min: 1, placeholder: "no preset", value: border.size ?? "", onchange: e => setBorder(name, "size", e.target.value)}),
+      " centre X ", h("input", {type: "number", value: border.centerX ?? 0, onchange: e => setBorder(name, "centerX", e.target.value)}),
+      " Z ", h("input", {type: "number", value: border.centerZ ?? 0, onchange: e => setBorder(name, "centerZ", e.target.value)})),
+    h("p", {class: "hint"}, "Applied to every dimension of the group at startup and on save. /worldborder inside the group changes all of its dimensions together."),
     h("h3", {}, "Portals"),
     h("p", {class: "hint"}, "Which of this group's dimensions acts as its Nether / End. Empty = cross-group portals are blocked."),
     h("div", {class: "row"},
@@ -251,9 +266,20 @@ function groupCard(name) {
       prune(cfg.groupOverrides, name); prune(cfg, "groupOverrides"); rerender();
     })))),
     h("h3", {}, "Gamerules"),
-    (cfg.groupGameRules || {}).enabled ? null : h("p", {class: "hint"}, "Per-group gamerules are OFF globally — turn them on in the Global tab."),
+    h("p", {class: "hint"}, "Using /gamerule, /time and /weather in-game changes them for the group the player is in. Values here override the world's global gamerules for this group only."),
+    (cfg.groupGameRules || {}).enabled !== false ? null : h("p", {class: "hint"}, "Per-group gamerules are OFF globally — turn them on in the Global tab."),
     ruleRows.length ? h("table", {}, h("tr", {}, h("th", {}, "Rule"), h("th", {}, "Value"), h("th", {}, ""), h("th", {}, "")), ruleRows) : h("p", {class: "hint"}, "No overrides."),
     h("div", {class: "row"}, ruleSel, h("button", {class: "btn small", onclick: addRule}, "Add")));
+}
+
+function setBorder(group, key, raw) {
+  const all = obj(cfg, "groupBorders");
+  const b = obj(all, group);
+  const n = raw === "" ? undefined : Number(raw);
+  if (key === "size" && (n === undefined || !(n >= 1))) { delete all[group]; prune(cfg, "groupBorders"); rerender(); return; }
+  if (n === undefined || Number.isNaN(n)) delete b[key]; else b[key] = n;
+  if (b.size === undefined) delete all[group];
+  prune(cfg, "groupBorders"); rerender();
 }
 
 function setPortal(group, kind, v) {
@@ -261,7 +287,7 @@ function setPortal(group, kind, v) {
   if (v) p[kind] = v; else delete p[kind];
   prune(cfg.groupPortals, group); prune(cfg, "groupPortals"); touch();
 }
-const PER_GROUP = ["groupOverrides", "groupPortals", "groupGameModes", "groupDifficulty", "tabLabels"];
+const PER_GROUP = ["groupOverrides", "groupPortals", "groupGameModes", "groupDifficulty", "tabLabels", "advancementLock", "groupBorders"];
 function renameGroup(a, b) {
   const g = {}; for (const [k, v] of Object.entries(cfg.groups)) g[k === a ? b : k] = v; cfg.groups = g;
   for (const s of PER_GROUP) if (cfg[s] && a in cfg[s]) { cfg[s][b] = cfg[s][a]; delete cfg[s][a]; }
@@ -283,8 +309,12 @@ function renderGlobal() {
       h("div", {class: "grid"}, SAVE_KEYS.map(k => h("label", {class: "chk"},
         h("input", {type: "checkbox", checked: save[k] ?? (k !== "health"), onchange: e => { save[k] = e.target.checked; touch(); }}), k)))),
     h("div", {class: "card"}, h("h2", {}, "Per-group gamerules"),
-      h("label", {class: "chk"}, h("input", {type: "checkbox", checked: !!gr.enabled, onchange: e => { gr.enabled = e.target.checked; rerender(); }}),
+      h("label", {class: "chk"}, h("input", {type: "checkbox", checked: gr.enabled !== false, onchange: e => { gr.enabled = e.target.checked; rerender(); }}),
         "Enable per-group gamerule overrides")),
+    h("div", {class: "card"}, h("h2", {}, "Permissions"),
+      h("p", {class: "hint"}, "With LuckPerms installed, commands check these nodes first; a node that is not set falls back to the usual op level, so nothing breaks until you set one. Without LuckPerms only op levels apply."),
+      h("p", {class: "hint"}, h("code", {}, "dimswap.command.<go|reload|status|reset|clone|import|world|gamemode|difficulty|gamerule|advancements|border|editor>"),
+        " and ", h("code", {}, "dimswap.alias.<command name>"))),
     h("div", {class: "card"}, h("h2", {}, "Permanent admins"),
       h("p", {class: "hint"}, "Players DimSwap never de-ops (auto-op groups)."),
       stringList(arr(cfg, "permanentAdmins"), "player name", rerender)),

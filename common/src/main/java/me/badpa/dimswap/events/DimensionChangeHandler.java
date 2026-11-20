@@ -79,6 +79,9 @@ public class DimensionChangeHandler {
         }
 
         try {
+            // Hand the cursor stack and crafting-grid items back to the inventory first, so
+            // they are saved with this group instead of riding along into the next one.
+            player.closeContainer();
             PlayerState snap = PlayerState.capture(player, fromGroup);
             StateStore.save(player, fromGroup, snap);
             DimSwap.LOGGER.debug("DimSwap: saved state for {} in group '{}'",
@@ -123,34 +126,7 @@ public class DimensionChangeHandler {
         ReturnContext rc = ReturnContext.read(player);
         boolean returning = rc != null && rc.sourceGroup.equals(toGroup);
 
-        boolean restored = false;
-        boolean firstVisit = false;
-        try {
-            PlayerState saved = StateStore.load(player, toGroup);
-            firstVisit = saved == null;
-            if (saved != null) {
-                saved.apply(player, toGroup, !returning);
-                DimSwap.LOGGER.debug("DimSwap: restored state for {} in group '{}'",
-                        player.getName().getString(), toGroup);
-            } else {
-                PlayerState.wipe(player, toGroup);
-                DimSwap.LOGGER.debug("DimSwap: first visit — wiped state for {} entering group '{}'",
-                        player.getName().getString(), toGroup);
-            }
-            restored = true;
-        } catch (Throwable t) {
-            DimSwap.LOGGER.error("DimSwap: failed to restore state for {} in group '{}' — wiping defensively",
-                    player.getName().getString(), toGroup, t);
-            try { PlayerState.wipe(player, toGroup); } catch (Throwable ignored) {}
-        }
-
-        // Group default gamemode: on a first visit, or always if the group doesn't save gamemode.
-        String defMode = Config.groupGameMode(toGroup);
-        if (defMode != null && (firstVisit || !Config.saveForGroup(toGroup).gamemode)) {
-            var gm = net.minecraft.world.level.GameType.byName(defMode, null);
-            if (gm != null) player.setGameMode(gm);
-            else DimSwap.LOGGER.warn("DimSwap: unknown gamemode '{}' for group '{}'", defMode, toGroup);
-        }
+        boolean restored = enter(player, toGroup, !returning);
 
         // Consume the ReturnContext only after a successful return (spec §7 step 8,
         // §30). Death never reaches here, so it can't consume it.
@@ -168,6 +144,75 @@ public class DimensionChangeHandler {
         var server = player.level().getServer();
         server.schedule(new net.minecraft.server.TickTask(server.getTickCount() + 2,
                 () -> refreshTabList(player)));
+    }
+
+    /**
+     * Load {@code toGroup}'s saved state onto the player (or wipe it on a first visit), apply
+     * the group's default gamemode and remember that the live state now belongs to that group.
+     *
+     * @return true if the state was restored without an error
+     */
+    private static boolean enter(ServerPlayer player, String toGroup, boolean restorePosition) {
+        boolean restored = false;
+        boolean firstVisit = false;
+        try {
+            PlayerState saved = StateStore.load(player, toGroup);
+            firstVisit = saved == null;
+            if (saved != null) {
+                saved.apply(player, toGroup, restorePosition);
+                DimSwap.LOGGER.debug("DimSwap: restored state for {} in group '{}'",
+                        player.getName().getString(), toGroup);
+            } else {
+                PlayerState.wipe(player, toGroup);
+                DimSwap.LOGGER.debug("DimSwap: first visit — wiped state for {} entering group '{}'",
+                        player.getName().getString(), toGroup);
+            }
+            restored = true;
+        } catch (Throwable t) {
+            DimSwap.LOGGER.error("DimSwap: failed to restore state for {} in group '{}' — wiping defensively",
+                    player.getName().getString(), toGroup, t);
+            try { PlayerState.wipe(player, toGroup); } catch (Throwable ignored) {}
+        }
+        StateStore.setActive(player, toGroup);
+
+        // Group default gamemode: on a first visit, or always if the group doesn't save gamemode.
+        String defMode = Config.groupGameMode(toGroup);
+        if (defMode != null && (firstVisit || !Config.saveForGroup(toGroup).gamemode)) {
+            var gm = net.minecraft.world.level.GameType.byName(defMode, null);
+            if (gm != null) player.setGameMode(gm);
+            else DimSwap.LOGGER.warn("DimSwap: unknown gamemode '{}' for group '{}'", defMode, toGroup);
+        }
+        return restored;
+    }
+
+    /**
+     * Make sure the player's live state belongs to the group of the dimension they are in.
+     * They can disagree when a player logs in somewhere vanilla moved them (their dimension was
+     * deleted or unloaded), or when the config moved the dimension they stand in to another
+     * group. Without this their old group's inventory would leak into the new one.
+     */
+    public static void reconcile(ServerPlayer player) {
+        String group = Config.groupForDim(player.level().dimension());
+        String active = StateStore.getActive(player);
+        if (active == null) {
+            StateStore.setActive(player, group);
+            return;
+        }
+        if (active.equals(group)) return;
+        DimSwap.LOGGER.warn("DimSwap: {} carries state from group '{}' but is in group '{}' — swapping",
+                player.getName().getString(), active, group);
+        try {
+            player.closeContainer();
+            // The old position is meaningless: the player was moved without us seeing it.
+            net.minecraft.nbt.CompoundTag snap = PlayerState.capture(player, active).toNbt();
+            snap.remove("Pos");
+            StateStore.save(player, active, PlayerState.fromNbt(snap));
+        } catch (Throwable t) {
+            DimSwap.LOGGER.error("DimSwap: failed to save state for {} in group '{}'",
+                    player.getName().getString(), active, t);
+        }
+        enter(player, group, false);
+        refreshTabList(player);
     }
 
     private static void refreshTabList(ServerPlayer player) {
