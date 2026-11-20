@@ -16,7 +16,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.commands.arguments.IdentifierArgument;
+import net.minecraft.world.level.gamerules.GameRule;
 
 import java.io.IOException;
 import java.util.Arrays;
@@ -38,7 +39,7 @@ public final class ExtraCommands {
     private static final SuggestionProvider<CommandSourceStack> GROUPS = (ctx, b) ->
             SharedSuggestionProvider.suggest(Config.groups().keySet(), b);
     private static final SuggestionProvider<CommandSourceStack> CREATED = (ctx, b) ->
-            SharedSuggestionProvider.suggest(DimSwapWorlds.worlds().keySet().stream().map(k -> k.location().getPath()), b);
+            SharedSuggestionProvider.suggest(DimSwapWorlds.worlds().keySet().stream().map(k -> k.identifier().getPath()), b);
     private static final SuggestionProvider<CommandSourceStack> TYPES = (ctx, b) ->
             SharedSuggestionProvider.suggest(Arrays.stream(DimSwapWorlds.Type.values()).map(t -> t.name().toLowerCase(Locale.ROOT)), b);
     private static final SuggestionProvider<CommandSourceStack> MODES = (ctx, b) ->
@@ -49,9 +50,9 @@ public final class ExtraCommands {
 
     public static void register(CommandDispatcher<CommandSourceStack> d) {
         d.register(Commands.literal("dimswap")
-                .requires(s -> s.hasPermission(2))
+                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("world")
-                        .requires(s -> s.hasPermission(4))
+                        .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
                         .then(Commands.literal("list").executes(ExtraCommands::worldList))
                         .then(Commands.literal("create")
                                 .then(Commands.argument("name", StringArgumentType.word())
@@ -78,13 +79,13 @@ public final class ExtraCommands {
                                         .suggests((c, b) -> SharedSuggestionProvider.suggest(new String[]{"peaceful", "easy", "normal", "hard", "reset"}, b))
                                         .executes(ExtraCommands::diffSet))))
                 .then(Commands.literal("editor")
-                        .requires(s -> s.hasPermission(4))
+                        .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
                         .executes(ExtraCommands::editorOpen)
                         .then(Commands.literal("stop").executes(ExtraCommands::editorStop)))
                 .then(Commands.literal("gamerule")
                         .then(Commands.argument("group", StringArgumentType.word()).suggests(GROUPS)
                                 .executes(ExtraCommands::ruleList)
-                                .then(Commands.argument("rule", StringArgumentType.word()).suggests(RULES)
+                                .then(Commands.argument("rule", IdentifierArgument.id()).suggests(RULES)
                                         .executes(ExtraCommands::ruleQuery)
                                         .then(Commands.argument("value", StringArgumentType.word())
                                                 .suggests((c, b) -> SharedSuggestionProvider.suggest(new String[]{"true", "false", "reset"}, b))
@@ -107,7 +108,7 @@ public final class ExtraCommands {
         }
         MinecraftServer server = ctx.getSource().getServer();
         // Runs as a queued task so a world is never added mid level-tick (command blocks).
-        server.tell(new TickTask(server.getTickCount(), () -> {
+        server.schedule(new TickTask(server.getTickCount(), () -> {
             String err = DimSwapWorlds.create(server, name, type);
             if (err != null) {
                 ctx.getSource().sendFailure(Component.literal(err));
@@ -118,14 +119,14 @@ public final class ExtraCommands {
                 Config.assignDimToGroup(key, group);
                 if (mode != null) Config.setGroupGameMode(group, mode);
             } catch (IOException e) {
-                DimSwap.LOGGER.error("DimSwap: could not add {} to group {}", key.location(), group, e);
+                DimSwap.LOGGER.error("DimSwap: could not add {} to group {}", key.identifier(), group, e);
                 ctx.getSource().sendFailure(Component.literal("World created, but adding it to group '" + group
                         + "' in dimswap.json failed: " + e.getMessage()));
                 return;
             }
             ctx.getSource().sendSuccess(() -> Component.literal("Created " + type.name().toLowerCase(Locale.ROOT)
-                    + " world " + key.location() + " in group '" + group + "'"
-                    + (mode != null ? " (default gamemode " + mode + ")" : "") + ". Go there with /dimswap go " + key.location()), true);
+                    + " world " + key.identifier() + " in group '" + group + "'"
+                    + (mode != null ? " (default gamemode " + mode + ")" : "") + ". Go there with /dimswap go " + key.identifier()), true);
         }));
         return 1;
     }
@@ -133,7 +134,7 @@ public final class ExtraCommands {
     private static int worldDelete(CommandContext<CommandSourceStack> ctx) {
         String name = StringArgumentType.getString(ctx, "name");
         MinecraftServer server = ctx.getSource().getServer();
-        server.tell(new TickTask(server.getTickCount(), () -> {
+        server.schedule(new TickTask(server.getTickCount(), () -> {
             var key = DimSwapWorlds.keyFor(name);
             String err = DimSwapWorlds.delete(server, name);
             if (err != null) {
@@ -143,9 +144,9 @@ public final class ExtraCommands {
             try {
                 Config.unassignDim(key);
             } catch (IOException e) {
-                DimSwap.LOGGER.warn("DimSwap: could not remove {} from dimswap.json groups", key.location(), e);
+                DimSwap.LOGGER.warn("DimSwap: could not remove {} from dimswap.json groups", key.identifier(), e);
             }
-            ctx.getSource().sendSuccess(() -> Component.literal("Deleted world " + key.location() + "."), true);
+            ctx.getSource().sendSuccess(() -> Component.literal("Deleted world " + key.identifier() + "."), true);
         }));
         return 1;
     }
@@ -157,7 +158,7 @@ public final class ExtraCommands {
             return 0;
         }
         StringBuilder sb = new StringBuilder("DimSwap-created worlds:");
-        worlds.forEach((k, t) -> sb.append("\n  ").append(k.location()).append(" (")
+        worlds.forEach((k, t) -> sb.append("\n  ").append(k.identifier()).append(" (")
                 .append(t.name().toLowerCase(Locale.ROOT)).append(", group '").append(Config.groupForDim(k)).append("')"));
         ctx.getSource().sendSuccess(() -> Component.literal(sb.toString()), false);
         return worlds.size();
@@ -169,7 +170,7 @@ public final class ExtraCommands {
         String group = StringArgumentType.getString(ctx, "group");
         net.minecraft.world.Difficulty d = Config.groupDifficulty(group);
         ctx.getSource().sendSuccess(() -> Component.literal("Difficulty for group '" + group + "': "
-                + (d == null ? "server default (" + ctx.getSource().getServer().getWorldData().getDifficulty().getKey() + ")" : d.getKey())), false);
+                + (d == null ? "server default (" + ctx.getSource().getServer().getWorldData().getDifficulty().getSerializedName() + ")" : d.getSerializedName())), false);
         return 1;
     }
 
@@ -216,8 +217,11 @@ public final class ExtraCommands {
         final boolean hostGuessed = guessed;
         String url = "http://" + host + ":" + Config.editorPort() + "/#t=" + token;
         ctx.getSource().sendSuccess(() -> Component.literal("DimSwap editor: ").withStyle(ChatFormatting.GOLD)
-                .append(Component.literal(url).withStyle(s -> s.withColor(ChatFormatting.AQUA).withUnderlined(true)
-                        .withClickEvent(new net.minecraft.network.chat.ClickEvent(net.minecraft.network.chat.ClickEvent.Action.OPEN_URL, url)))), false);
+                .append(Component.literal(url).withStyle(s -> {
+                    s = s.withColor(ChatFormatting.AQUA).withUnderlined(true);
+                    // "<server-ip>" isn't a valid URI; only make real addresses clickable.
+                    return s.withClickEvent(new net.minecraft.network.chat.ClickEvent.OpenUrl(java.net.URI.create(url)));
+                })), false);
         ctx.getSource().sendSuccess(() -> Component.literal("Anyone with this link can edit the config. It expires after 30 minutes idle; running the command again replaces it."
                 + (hostGuessed ? " If this address doesn't work from outside, set \"editor\": {\"publicHost\": \"your.server.address\"} in the config." : ""))
                 .withStyle(ChatFormatting.GRAY), false);
@@ -280,19 +284,28 @@ public final class ExtraCommands {
         return rules.size();
     }
 
+    private static String ruleId(CommandContext<CommandSourceStack> ctx) {
+        return IdentifierArgument.getId(ctx, "rule").toString(); // defaults to minecraft: namespace
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static String show(GameRule rule, Object value) {
+        return rule.serialize(value);
+    }
+
     private static int ruleQuery(CommandContext<CommandSourceStack> ctx) {
         String group = StringArgumentType.getString(ctx, "group");
-        String rule = StringArgumentType.getString(ctx, "rule");
-        GameRules.Key<?> key = GroupGameRules.allKeys().get(rule);
+        String rule = ruleId(ctx);
+        GameRule<?> key = GroupGameRules.allKeys().get(rule);
         if (key == null) {
             ctx.getSource().sendFailure(Component.literal("Unknown gamerule '" + rule + "'."));
             return 0;
         }
         String override = Config.gameRuleOverrides(group).get(rule);
-        String global = ctx.getSource().getServer().getGameRules().getRule(key).serialize();
+        String global = show(key, ctx.getSource().getServer().getGameRules().get(key));
         var firstDim = Config.firstDimOf(group);
         var level = firstDim == null ? null : ctx.getSource().getServer().getLevel(firstDim);
-        String effective = level == null ? "?" : level.getGameRules().getRule(key).serialize();
+        String effective = level == null ? "?" : show(key, level.getGameRules().get(key));
         ctx.getSource().sendSuccess(() -> Component.literal(rule + " in group '" + group + "': "
                 + (override != null ? override + " (override; global is " + global + ")" : global + " (global)")
                 + " — in effect now: " + effective), false);
@@ -302,11 +315,11 @@ public final class ExtraCommands {
 
     private static int ruleSet(CommandContext<CommandSourceStack> ctx) {
         String group = StringArgumentType.getString(ctx, "group");
-        String rule = StringArgumentType.getString(ctx, "rule");
+        String rule = ruleId(ctx);
         String value = StringArgumentType.getString(ctx, "value");
         MinecraftServer server = ctx.getSource().getServer();
 
-        GameRules.Key<?> key = GroupGameRules.allKeys().get(rule);
+        GameRule<?> key = GroupGameRules.allKeys().get(rule);
         if (key == null) {
             ctx.getSource().sendFailure(Component.literal("Unknown gamerule '" + rule + "'."));
             return 0;
@@ -317,7 +330,7 @@ public final class ExtraCommands {
                 ctx.getSource().sendFailure(Component.literal("'" + rule + "' is global in Minecraft and can't differ per group. Use /gamerule."));
                 return 0;
             }
-            if (GroupGameRules.parse(server.getGameRules(), key, value) == null) {
+            if (GroupGameRules.parse(key, value) == null) {
                 ctx.getSource().sendFailure(Component.literal("Invalid value '" + value + "' for " + rule + "."));
                 return 0;
             }
@@ -328,7 +341,6 @@ public final class ExtraCommands {
             ctx.getSource().sendFailure(Component.literal("Failed to write config/dimswap.json: " + e.getMessage()));
             return 0;
         }
-        // Push login-only rules (immediate respawn, limited crafting, reduced debug) to anyone in that group now.
         if (Config.groupGameRulesEnabled()) {
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
                 if (Config.groupForDim(p.level().dimension()).equals(group)) GroupGameRules.syncClientRules(p);

@@ -1,61 +1,71 @@
 package me.badpa.dimswap.gamerules;
 
+import com.mojang.brigadier.context.CommandContext;
 import me.badpa.dimswap.DimSwap;
 import me.badpa.dimswap.config.Config;
-import me.badpa.dimswap.mixin.GameRulesValueAccessor;
-import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundEntityEventPacket;
 import net.minecraft.network.protocol.game.ClientboundGameEventPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.GameRules;
-import org.jetbrains.annotations.NotNull;
+import net.minecraft.world.flag.FeatureFlagSet;
+import net.minecraft.world.level.gamerules.GameRule;
+import net.minecraft.world.level.gamerules.GameRuleMap;
+import net.minecraft.world.level.gamerules.GameRuleTypeVisitor;
+import net.minecraft.world.level.gamerules.GameRules;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 
 /**
  * A view of the server's global {@link GameRules} with one DimSwap group's overrides
- * layered on top. Returned from {@code Level#getGameRules()} for server levels in a
- * group that has overrides (see {@code LevelMixin}), so every rule check made
- * through the level (mob spawning, keepInventory, fire tick, random tick speed…)
- * sees the group's value.
+ * layered on top. Returned from {@code ServerLevel#getGameRules()} for levels in a group
+ * that has overrides (see {@code ServerLevelMixin}).
  *
- * <p>Rules without an override are read live from the global rules, so
- * {@code /gamerule} keeps working for them. Saving, copying and assigning all go
- * to the global rules, so overrides are never written into level.dat; they live
+ * <p>Rules without an override are read live from the global rules. Setting, copying
+ * and saving all go to the global rules, so overrides never reach level.dat; they live
  * only in {@code config/dimswap.json}.
+ *
+ * <p>Rule ids are 26.x registry ids, e.g. {@code minecraft:keep_inventory}; the
+ * {@code minecraft:} prefix may be left out.
  */
 public final class GroupGameRules extends GameRules {
 
     /**
-     * Rules that are read from the global rules or the overworld only, so a group
-     * value could never take effect. They are refused instead of silently ignored.
+     * Rules read from the global rules or the overworld only, so a group value could
+     * never take effect. Refused instead of silently ignored.
      */
     public static final Set<String> UNSUPPORTED = Set.of(
-            "sendCommandFeedback", "maxCommandChainLength", "commandModificationBlockLimit",
-            "logAdminCommands", "spawnChunkRadius", "spawnRadius");
+            "minecraft:send_command_feedback", "minecraft:max_command_sequence_length",
+            "minecraft:max_command_forks", "minecraft:max_block_modifications",
+            "minecraft:log_admin_commands", "minecraft:respawn_radius");
 
     private static final Map<String, GroupGameRules> CACHE = new ConcurrentHashMap<>();
     private static int cachedGeneration = -1;
     private static final Set<String> WARNED = Collections.synchronizedSet(new HashSet<>());
 
     private final GameRules parent;
-    private final Map<Key<?>, Value<?>> overrides;
+    private final Map<GameRule<?>, Object> overrides;
 
-    private GroupGameRules(GameRules parent, Map<Key<?>, Value<?>> overrides) {
-        super();
+    private GroupGameRules(GameRules parent, Map<GameRule<?>, Object> overrides) {
+        super(List.of());
         this.parent = parent;
         this.overrides = overrides;
+    }
+
+    /** Normalize a user-typed rule id ("keep_inventory" → "minecraft:keep_inventory"). */
+    public static String normalize(String id) {
+        return id.contains(":") ? id : "minecraft:" + id;
     }
 
     /** The rules a server level in {@code group} should see, or {@code parent} when nothing applies. */
@@ -69,70 +79,52 @@ public final class GroupGameRules extends GameRules {
         }
         GroupGameRules cached = CACHE.get(group);
         if (cached == null || cached.parent != parent) {
-            cached = new GroupGameRules(parent, build(group, parent));
+            cached = new GroupGameRules(parent, build(group));
             CACHE.put(group, cached);
         }
         return cached;
     }
 
-    private static Map<Key<?>, Value<?>> build(String group, GameRules parent) {
-        Map<String, String> raw = Config.gameRuleOverrides(group);
-        Map<Key<?>, Value<?>> out = new HashMap<>();
-        for (Map.Entry<String, Key<?>> e : allKeys().entrySet()) {
-            String v = raw.get(e.getKey());
-            if (v == null) continue;
-            if (UNSUPPORTED.contains(e.getKey())) {
-                warnOnce(group + "/" + e.getKey(), "DimSwap: gamerule '{}' can't be set per group (it is global) — ignored for group '{}'",
-                        e.getKey(), group);
-                continue;
-            }
-            Value<?> parsed = parse(parent, e.getValue(), v);
-            if (parsed == null) {
-                warnOnce(group + "/" + e.getKey(), "DimSwap: invalid value '{}' for gamerule '{}' in group '{}' — ignored", v, e.getKey(), group);
-            } else {
-                out.put(e.getValue(), parsed);
-            }
-        }
-        for (String id : raw.keySet()) {
-            if (!allKeys().containsKey(id)) {
+    private static Map<GameRule<?>, Object> build(String group) {
+        Map<GameRule<?>, Object> out = new HashMap<>();
+        Map<String, GameRule<?>> all = allKeys();
+        Config.gameRuleOverrides(group).forEach((rawId, value) -> {
+            String id = normalize(rawId);
+            GameRule<?> rule = all.get(id);
+            if (rule == null) {
                 warnOnce(group + "/" + id, "DimSwap: unknown gamerule '{}' in group '{}' — ignored", id, group);
+            } else if (UNSUPPORTED.contains(id)) {
+                warnOnce(group + "/" + id, "DimSwap: gamerule '{}' can't be set per group (it is global) — ignored for group '{}'", id, group);
+            } else {
+                Object parsed = parse(rule, value);
+                if (parsed == null) {
+                    warnOnce(group + "/" + id, "DimSwap: invalid value '{}' for gamerule '{}' in group '{}' — ignored", value, id, group);
+                } else {
+                    out.put(rule, parsed);
+                }
             }
-        }
+        });
         return out;
     }
 
-    /**
-     * Parse {@code raw} into a fresh, detached value of {@code key}'s type, or null if
-     * it isn't valid. Booleans and integers are checked strictly (vanilla's own
-     * deserializers silently turn junk into false / 0).
-     */
+    /** Parse {@code raw} for {@code rule}, or null if invalid. Booleans must be exactly true/false. */
     @Nullable
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    public static Value<?> parse(GameRules reference, Key<?> key, String raw) {
+    public static Object parse(GameRule<?> rule, String raw) {
+        if (rule.valueClass() == Boolean.class && !raw.equals("true") && !raw.equals("false")) return null;
         try {
-            Value<?> template = reference.getRule((Key) key);
-            if (template instanceof BooleanValue && !raw.equals("true") && !raw.equals("false")) return null;
-            if (template instanceof IntegerValue) Integer.parseInt(raw);
-            Value<?> fresh = ((GameRulesValueAccessor) template).dimswap$getType().createRule();
-            ((GameRulesValueAccessor) fresh).dimswap$deserialize(raw);
-            return fresh;
+            return rule.deserialize(raw).result().orElse(null);
         } catch (Exception e) {
             return null;
         }
     }
 
-    private static volatile Map<String, Key<?>> keys;
+    private static volatile Map<String, GameRule<?>> keys;
 
-    /** Every registered gamerule (vanilla + mods) by id, sorted. */
-    public static Map<String, Key<?>> allKeys() {
+    /** Every registered gamerule (vanilla + mods) by full id, sorted. */
+    public static Map<String, GameRule<?>> allKeys() {
         if (keys == null) {
-            Map<String, Key<?>> m = new TreeMap<>();
-            GameRules.visitGameRuleTypes(new GameRuleTypeVisitor() {
-                @Override
-                public <T extends Value<T>> void visit(Key<T> key, Type<T> type) {
-                    m.put(key.getId(), key);
-                }
-            });
+            Map<String, GameRule<?>> m = new TreeMap<>();
+            for (GameRule<?> r : BuiltInRegistries.GAME_RULE) m.put(r.getIdentifier().toString(), r);
             keys = m;
         }
         return keys;
@@ -149,11 +141,11 @@ public final class GroupGameRules extends GameRules {
     public static void syncClientRules(ServerPlayer player) {
         GameRules rules = player.level().getGameRules();
         player.connection.send(new ClientboundGameEventPacket(ClientboundGameEventPacket.IMMEDIATE_RESPAWN,
-                rules.getBoolean(GameRules.RULE_DO_IMMEDIATE_RESPAWN) ? 1f : 0f));
+                rules.get(GameRules.IMMEDIATE_RESPAWN) ? 1f : 0f));
         player.connection.send(new ClientboundGameEventPacket(ClientboundGameEventPacket.LIMITED_CRAFTING,
-                rules.getBoolean(GameRules.RULE_LIMITED_CRAFTING) ? 1f : 0f));
+                rules.get(GameRules.LIMITED_CRAFTING) ? 1f : 0f));
         player.connection.send(new ClientboundEntityEventPacket(player,
-                rules.getBoolean(GameRules.RULE_REDUCEDDEBUGINFO) ? (byte) 22 : (byte) 23));
+                rules.get(GameRules.REDUCED_DEBUG_INFO) ? (byte) 22 : (byte) 23));
     }
 
     // ── /gamerule ────────────────────────────────────────────────────────────
@@ -165,67 +157,82 @@ public final class GroupGameRules extends GameRules {
      * gamerules off, or a rule that can only be global).
      */
     @Nullable
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    public static <T extends Value<T>> Integer commandSet(CommandContext<CommandSourceStack> ctx, Key<T> key) {
-        String id = key.getId();
+    public static <T> Integer commandSet(CommandContext<CommandSourceStack> ctx, GameRule<T> rule) {
+        String id = rule.getIdentifier().toString();
         if (!Config.groupGameRulesEnabled() || UNSUPPORTED.contains(id)) return null;
         CommandSourceStack src = ctx.getSource();
         String group = Config.groupForDim(src.getLevel().dimension());
+        T value = ctx.getArgument("value", rule.valueClass());
+        String serialized = rule.serialize(value);
 
-        T current = src.getLevel().getGameRules().getRule(key);
-        // A detached copy: the real rules (global and other groups) are never touched.
-        Value fresh = ((GameRulesValueAccessor) current).dimswap$getType().createRule();
-        fresh.setFrom(current, null);
-        fresh.setFromArgument((CommandContext) ctx, "value");
-        String value = fresh.serialize();
-
+        String existing = Config.gameRuleOverrides(group).get(id);
+        if (existing == null) existing = Config.gameRuleOverrides(group).get(rule.id());
+        if (existing != null && existing.equals(serialized)) {
+            src.sendFailure(Component.translatable("commands.gamerule.not_set", rule.id(), serialized));
+            return 0;
+        }
         try {
-            Config.setGroupGameRule(group, id, value);
+            Config.setGroupGameRule(group, id, serialized);
         } catch (java.io.IOException e) {
             src.sendFailure(Component.literal("Failed to write config/dimswap.json: " + e.getMessage()));
             return 0;
         }
-        // Vanilla's change callbacks broadcast to everyone; put each player back on their own group's values.
+        // Login-only rules (immediate respawn, limited crafting, reduced debug) are re-sent to everyone.
         for (ServerPlayer p : src.getServer().getPlayerList().getPlayers()) syncClientRules(p);
 
-        src.sendSuccess(() -> Component.translatable("commands.gamerule.set", id, value)
+        src.sendSuccess(() -> Component.translatable("commands.gamerule.set", rule.id(), serialized)
                 .append(Component.literal(" (group '" + group + "')")), true);
-        return fresh.getCommandResult();
+        return rule.getCommandResult(value);
     }
 
     /** {@code /gamerule <rule>}: reads the value in effect for the level the command runs in. */
     @Nullable
-    public static <T extends Value<T>> Integer commandQuery(CommandSourceStack src, Key<T> key) {
-        String id = key.getId();
+    public static <T> Integer commandQuery(CommandSourceStack src, GameRule<T> rule) {
+        String id = rule.getIdentifier().toString();
         if (!Config.groupGameRulesEnabled() || UNSUPPORTED.contains(id)) return null;
         String group = Config.groupForDim(src.getLevel().dimension());
-        T value = src.getLevel().getGameRules().getRule(key);
-        src.sendSuccess(() -> Component.translatable("commands.gamerule.query", id, value.toString())
+        T value = src.getLevel().getGameRules().get(rule);
+        src.sendSuccess(() -> Component.translatable("commands.gamerule.query", rule.id(), rule.serialize(value))
                 .append(Component.literal(" (group '" + group + "')")), false);
-        return value.getCommandResult();
+        return rule.getCommandResult(value);
     }
 
     // ── GameRules overrides ──────────────────────────────────────────────────
 
     @SuppressWarnings("unchecked")
     @Override
-    public <T extends Value<T>> @NotNull T getRule(Key<T> key) {
-        Value<?> v = overrides.get(key);
-        return v != null ? (T) v : parent.getRule(key);
+    public <T> T get(GameRule<T> rule) {
+        Object v = overrides.get(rule);
+        return v != null ? (T) v : parent.get(rule);
     }
 
     @Override
-    public @NotNull CompoundTag createTag() {
-        return parent.createTag();
+    public <T> void set(GameRule<T> rule, T value, MinecraftServer server) {
+        parent.set(rule, value, server);
     }
 
     @Override
-    public @NotNull GameRules copy() {
-        return parent.copy();
+    public Stream<GameRule<?>> availableRules() {
+        return parent.availableRules();
     }
 
     @Override
-    public void assignFrom(GameRules rules, @Nullable MinecraftServer server) {
-        parent.assignFrom(rules, server);
+    public GameRules copy(FeatureFlagSet flags) {
+        return parent.copy(flags);
+    }
+
+    @Override
+    public void setAll(GameRules other, MinecraftServer server) {
+        parent.setAll(other, server);
+    }
+
+    @Override
+    public void setAll(GameRuleMap other, MinecraftServer server) {
+        parent.setAll(other, server);
+    }
+
+    @Override
+    public void visitGameRuleTypes(GameRuleTypeVisitor visitor) {
+        parent.visitGameRuleTypes(visitor);
     }
 }

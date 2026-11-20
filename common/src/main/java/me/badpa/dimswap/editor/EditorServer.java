@@ -11,7 +11,8 @@ import me.badpa.dimswap.gamerules.GroupGameRules;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRule;
+import net.minecraft.world.level.gamerules.GameRules;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -33,7 +34,6 @@ import java.util.concurrent.TimeUnit;
  */
 public final class EditorServer {
     private static final long IDLE_TIMEOUT_MS = TimeUnit.MINUTES.toMillis(30);
-    private static final long CLOSE_GRACE_MS = TimeUnit.SECONDS.toMillis(15);
     private static final int MAX_BODY = 1 << 20;
     private static final int MAX_FAILS = 10;
     private static final long BLOCK_MS = TimeUnit.MINUTES.toMillis(5);
@@ -79,25 +79,6 @@ public final class EditorServer {
     }
 
     public static boolean running() { return http != null; }
-
-    /**
-     * The page was closed: stop the editor after a short grace period, unless another
-     * request arrives first (e.g. the page was just reloaded).
-     */
-    private static void scheduleClose() {
-        long requestedAt = lastUse;
-        Thread t = new Thread(() -> {
-            try { Thread.sleep(CLOSE_GRACE_MS); } catch (InterruptedException e) { return; }
-            synchronized (EditorServer.class) {
-                if (lastUse == requestedAt && http != null) {
-                    DimSwap.LOGGER.info("DimSwap editor page closed — stopping editor");
-                    close();
-                }
-            }
-        }, "DimSwap-Editor-Close");
-        t.setDaemon(true);
-        t.start();
-    }
 
     /**
      * Address to put in the editor link when no publicHost is configured: 127.0.0.1 in
@@ -168,7 +149,6 @@ public final class EditorServer {
                 case "GET /api/meta" -> send(ex, 200, "application/json", meta());
                 case "POST /api/config" -> save(ex, ip);
                 case "GET /api/players" -> send(ex, 200, "application/json", players());
-                case "POST /api/close" -> { scheduleClose(); send(ex, 200, "application/json", "{\"ok\":true}"); }
                 default -> send(ex, 404, "application/json", "{\"error\":\"Not found\"}");
             }
         } catch (Exception e) {
@@ -232,9 +212,9 @@ public final class EditorServer {
             JsonArray out = new JsonArray();
             for (ServerPlayer p : mc.getPlayerList().getPlayers()) {
                 JsonObject o = new JsonObject();
-                o.addProperty("name", p.getGameProfile().getName());
+                o.addProperty("name", p.getPlainTextName());
                 o.addProperty("uuid", p.getStringUUID());
-                o.addProperty("dimension", p.level().dimension().location().toString());
+                o.addProperty("dimension", p.level().dimension().identifier().toString());
                 o.addProperty("group", Config.groupForDim(p.level().dimension()));
                 o.addProperty("gamemode", p.gameMode.getGameModeForPlayer().getName());
                 o.addProperty("x", p.getBlockX());
@@ -253,20 +233,26 @@ public final class EditorServer {
         mc.execute(() -> { try {
             JsonObject o = new JsonObject();
             JsonArray dims = new JsonArray();
-            for (ServerLevel l : mc.getAllLevels()) dims.add(l.dimension().location().toString());
+            for (ServerLevel l : mc.getAllLevels()) dims.add(l.dimension().identifier().toString());
             o.add("dimensions", dims);
             JsonObject rules = new JsonObject();
-            GameRules defaults = mc.getGameRules();
+            GameRules defaults = mc.getGlobalGameRules();
             for (var e : GroupGameRules.allKeys().entrySet()) {
                 if (GroupGameRules.UNSUPPORTED.contains(e.getKey())) continue;
-                GameRules.Value<?> v = defaults.getRule(e.getValue());
+                GameRule<?> rule = e.getValue();
+                String global;
+                try {
+                    global = defaults.getAsString(rule);
+                } catch (IllegalArgumentException notEnabled) {
+                    continue; // experimental rule whose feature flag isn't on for this world
+                }
                 JsonObject r = new JsonObject();
-                r.addProperty("type", v instanceof GameRules.BooleanValue ? "bool" : "int");
-                r.addProperty("global", v.serialize());
+                r.addProperty("type", rule.valueClass() == Boolean.class ? "bool" : "int");
+                r.addProperty("global", global);
                 rules.add(e.getKey(), r);
             }
             o.add("gamerules", rules);
-            o.addProperty("serverDifficulty", mc.getWorldData().getDifficulty().getKey());
+            o.addProperty("serverDifficulty", mc.getWorldData().getDifficulty().getSerializedName());
             f.complete(o.toString());
         } catch (Throwable t) { f.completeExceptionally(t); } });
         return f.get(10, TimeUnit.SECONDS);

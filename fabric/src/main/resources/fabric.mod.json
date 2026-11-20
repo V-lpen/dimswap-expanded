@@ -8,16 +8,14 @@
   "license": "${mod_license}",
   "environment": "*",
   "entrypoints": { "main": ["me.badpa.dimswap.fabric.DimSwapFabric"] },
-  "mixins": ["dimswap.mixins.json", "dimswap.fabric.mixins.json"],
+  "mixins": ["dimswap.mixins.json"],
   "depends": {
     "fabricloader": ">=0.16",
     "fabric-api": "*",
     "minecraft": "~${minecraft_version}"
   },
   "suggests": {
-    "carryon": "*",
-    "trinkets": "*",
-    "accessories": "*"
+    "carryon": "*"
   },
   "breaks": {
     "connector": "*"

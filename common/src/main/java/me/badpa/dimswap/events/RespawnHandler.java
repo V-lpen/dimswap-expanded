@@ -11,7 +11,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.Vec3;
 import me.badpa.dimswap.data.PData;
 
@@ -38,8 +38,8 @@ public class RespawnHandler {
     /** Preserve all DimSwap persistent data across the death/respawn (and end-return) clone. */
     public static void onClone(ServerPlayer original, ServerPlayer clone, boolean wasDeath) {
         CompoundTag oldData = PData.get(original);
-        if (oldData.contains(ROOT_KEY, Tag.TAG_COMPOUND)) {
-            PData.get(clone).put(ROOT_KEY, oldData.getCompound(ROOT_KEY).copy());
+        if ((oldData.get(ROOT_KEY) instanceof CompoundTag)) {
+            PData.get(clone).put(ROOT_KEY, oldData.getCompoundOrEmpty(ROOT_KEY).copy());
             DimSwap.LOGGER.debug("DimSwap: carried DimSwap data across clone for {} (wasDeath={})",
                     clone.getName().getString(), wasDeath);
         }
@@ -47,8 +47,8 @@ public class RespawnHandler {
 
     /** Force the respawn to stay inside the group the player died in. */
     /** @return the transition to use (the planned one when nothing changes). */
-    public static DimensionTransition onRespawnPosition(ServerPlayer dead, DimensionTransition planned) {
-        MinecraftServer server = dead.getServer();
+    public static TeleportTransition onRespawnPosition(ServerPlayer dead, TeleportTransition planned) {
+        MinecraftServer server = dead.level().getServer();
         if (server == null || planned == null) return planned;
 
         ResourceKey<Level> deathDim = dead.level().dimension();
@@ -59,7 +59,7 @@ public class RespawnHandler {
         // Same group already — nothing to enforce (spec §20: no unnecessary change).
         if (plannedGroup.equals(deathGroup)) return planned;
 
-        DimensionTransition override = resolveGroupSpawn(server, dead, deathGroup);
+        TeleportTransition override = resolveGroupSpawn(server, dead, deathGroup);
         if (override == null) {
             DimSwap.LOGGER.warn("DimSwap: could not resolve a respawn for {} in death group '{}' " +
                             "(planned group '{}') — leaving vanilla respawn in place",
@@ -69,7 +69,7 @@ public class RespawnHandler {
 
         DimSwap.LOGGER.debug("DimSwap: redirected respawn of {} from group '{}' to death group '{}' at {}",
                 dead.getName().getString(), plannedGroup, deathGroup,
-                override.newLevel().dimension().location());
+                override.newLevel().dimension().identifier());
         return override;
     }
 
@@ -78,14 +78,14 @@ public class RespawnHandler {
      * personal spawn if one is set and still valid, otherwise the shared world spawn
      * of the group's first dimension.
      */
-    public static DimensionTransition resolveGroupSpawn(MinecraftServer server, ServerPlayer player, String group) {
+    public static TeleportTransition resolveGroupSpawn(MinecraftServer server, ServerPlayer player, String group) {
         SpawnPointStore.Spawn s = SpawnPointStore.get(player, group);
         if (s != null && Config.groupForDim(s.dimension()).equals(group)) {
             ServerLevel lvl = server.getLevel(s.dimension());
             if (lvl != null) {
-                return new DimensionTransition(lvl,
+                return new TeleportTransition(lvl,
                         new Vec3(s.x(), s.y(), s.z()), Vec3.ZERO, s.yaw(), s.pitch(),
-                        DimensionTransition.DO_NOTHING);
+                        TeleportTransition.DO_NOTHING);
             }
         }
 
@@ -93,9 +93,9 @@ public class RespawnHandler {
         if (fallbackDim == null) return null;
         ServerLevel lvl = server.getLevel(fallbackDim);
         if (lvl == null) return null;
-        BlockPos sp = lvl.getSharedSpawnPos();
-        return new DimensionTransition(lvl,
+        BlockPos sp = lvl.getRespawnData().pos();
+        return new TeleportTransition(lvl,
                 new Vec3(sp.getX() + 0.5, sp.getY(), sp.getZ() + 0.5), Vec3.ZERO, 0f, 0f,
-                DimensionTransition.DO_NOTHING);
+                TeleportTransition.DO_NOTHING);
     }
 }

@@ -59,7 +59,7 @@ textarea{width:100%;min-height:65vh;background:var(--bg);color:var(--fg);border:
 <script>
 "use strict";
 const TOKEN = new URLSearchParams(location.hash.slice(1)).get("t") || location.hash.slice(1);
-const SAVE_KEYS = ["enderChest","xp","effects","food","air","fire","health","gamemode","position","trinkets","accessories","curios","carryOn"];
+const SAVE_KEYS = ["enderChest","xp","effects","food","air","fire","health","gamemode","position","trinkets","accessories","carryOn"];
 const MODES = ["survival","creative","adventure","spectator"];
 const DIFFS = ["peaceful","easy","normal","hard"];
 let restartNeeded = false, players = [], playersTimer = null, playersErr = "";
@@ -358,8 +358,6 @@ function renderRaw() {
 $("#save").onclick = save;
 $("#revert").onclick = () => { if (!dirty || confirm("Discard unsaved changes?")) { cfg = JSON.parse(original); dirty = false; status("Reverted", ""); render(); } };
 addEventListener("beforeunload", e => { if (dirty) e.preventDefault(); });
-// Tab closed → ask the server to shut the editor down (cancelled if the page reloads).
-addEventListener("pagehide", () => { if (TOKEN) fetch("/api/close", {method: "POST", keepalive: true, headers: {"X-DimSwap-Token": TOKEN}}); });
 addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); } });
 load();
 </script>

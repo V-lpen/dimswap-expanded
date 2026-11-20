@@ -38,6 +38,6 @@ public class SpawnPointHandler {
                 pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5,
                 0f, 0f));
         DimSwap.LOGGER.debug("DimSwap: recorded spawn point for {} in group '{}' at {} {}",
-                player.getName().getString(), group, spawnLevel.location(), pos);
+                player.getName().getString(), group, spawnLevel.identifier(), pos);
     }
 }

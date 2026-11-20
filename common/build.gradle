@@ -11,10 +11,6 @@ base {
 
 neoForge {
     neoFormVersion = project.neoform_version
-    parchment {
-        mappingsVersion = project.parchment_mappings_version
-        minecraftVersion = project.parchment_minecraft_version
-    }
 }
 
 dependencies {

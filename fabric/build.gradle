@@ -1,5 +1,5 @@
 plugins {
-    id 'fabric-loom'
+    id 'net.fabricmc.fabric-loom'
 }
 
 base {
@@ -8,19 +8,9 @@ base {
 
 dependencies {
     minecraft "com.mojang:minecraft:${minecraft_version}"
-    mappings loom.layered {
-        officialMojangMappings()
-        parchment("org.parchmentmc.data:parchment-${parchment_minecraft_version}:${parchment_mappings_version}@zip")
-    }
-    modImplementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    implementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
 
-
-    // Optional accessory-slot mods: compile against their APIs only.
-    modCompileOnly("maven.modrinth:trinkets:3.10.0") { transitive = false }
-    modCompileOnly("org.ladysnake.cardinal-components-api:cardinal-components-base:6.1.1") { transitive = false }
-    modCompileOnly("org.ladysnake.cardinal-components-api:cardinal-components-entity:6.1.1") { transitive = false }
-    modCompileOnly("io.wispforest:accessories-fabric:1.1.0-beta.54+1.21.1") { transitive = false }
 }
 
 loom {

@@ -28,7 +28,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.GameType;
-import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.Vec3;
 import me.badpa.dimswap.mixin.PersistentEntitySectionManagerAccessor;
@@ -51,7 +51,7 @@ public class DimSwapCommands {
     public static void register(CommandDispatcher<CommandSourceStack> d) {
 
         d.register(Commands.literal("dimswap")
-                .requires(s -> s.hasPermission(2))
+                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("go")
                         .then(Commands.argument("dim", DimensionArgument.dimension())
                                 .executes(DimSwapCommands::executeGo)
@@ -68,21 +68,32 @@ public class DimSwapCommands {
                                 .then(Commands.argument("group", StringArgumentType.word())
                                         .executes(DimSwapCommands::executeReset))))
                 .then(Commands.literal("clone")
-                        .requires(s -> s.hasPermission(4))
+                        .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
                         .then(Commands.argument("source", DimensionArgument.dimension())
                                 .then(Commands.argument("target", DimensionArgument.dimension())
                                         .executes(DimSwapCommands::executeClone))))
                 .then(Commands.literal("import")
-                        .requires(s -> s.hasPermission(4))
+                        .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
                         .then(Commands.argument("dim", DimensionArgument.dimension())
                                 .executes(DimSwapCommands::executeImport))));
 
         // Register config-driven aliases. Restart server to refresh after editing aliases.
         for (Config.Alias alias : Config.aliases()) {
             d.register(Commands.literal(alias.name())
-                    .requires(s -> s.hasPermission(alias.permissionLevel()))
+                    .requires(Commands.hasPermission(permissionCheck(alias.permissionLevel())))
                     .executes(ctx -> runAlias(ctx, alias)));
         }
+    }
+
+    /** Map a classic 0-4 op level onto 26.x permission checks. */
+    private static net.minecraft.server.permissions.PermissionCheck permissionCheck(int level) {
+        return switch (Math.max(0, Math.min(4, level))) {
+            case 0 -> Commands.LEVEL_ALL;
+            case 1 -> Commands.LEVEL_MODERATORS;
+            case 2 -> Commands.LEVEL_GAMEMASTERS;
+            case 3 -> Commands.LEVEL_ADMINS;
+            default -> Commands.LEVEL_OWNERS;
+        };
     }
 
     private static int runAlias(CommandContext<CommandSourceStack> ctx, Config.Alias alias) {
@@ -128,7 +139,7 @@ public class DimSwapCommands {
         String currentGroup = Config.groupForDim(dim);
         StringBuilder sb = new StringBuilder();
         sb.append("DimSwap status for ").append(p.getName().getString()).append(":\n");
-        sb.append("  Current dim: ").append(dim.location()).append(" (group: ").append(currentGroup).append(")\n");
+        sb.append("  Current dim: ").append(dim.identifier()).append(" (group: ").append(currentGroup).append(")\n");
         sb.append("  Saved snapshots:");
         boolean any = false;
         for (String g : Config.groups().keySet()) {
@@ -180,7 +191,7 @@ public class DimSwapCommands {
                 // Recorded source dim no longer exists — fall through to the alias's
                 // configured dimension as a safe fallback (spec §26).
                 DimSwap.LOGGER.warn("DimSwap: ReturnContext dim {} for {} is unavailable — using alias default",
-                        rc.sourceDimension.location(), p.getName().getString());
+                        rc.sourceDimension.identifier(), p.getName().getString());
             }
 
             if (alias.group() != null) return goToGroup(p, server, aliasGroup, alias.gamemode());
@@ -188,7 +199,7 @@ public class DimSwapCommands {
             ServerLevel target = server.getLevel(alias.dimension());
             if (target == null) {
                 ctx.getSource().sendFailure(Component.literal(
-                        "Dimension does not exist: " + alias.dimension().location()));
+                        "Dimension does not exist: " + alias.dimension().identifier()));
                 return 0;
             }
             return teleport(p, target, alias.gamemode());
@@ -212,19 +223,19 @@ public class DimSwapCommands {
                 return teleportTo(p, lvl, new Vec3(pos.x(), pos.y(), pos.z()), pos.yaw(), pos.pitch(), gamemode);
             }
         }
-        DimensionTransition spawn = me.badpa.dimswap.events.RespawnHandler.resolveGroupSpawn(server, p, group);
+        TeleportTransition spawn = me.badpa.dimswap.events.RespawnHandler.resolveGroupSpawn(server, p, group);
         if (spawn == null) {
             p.sendSystemMessage(Component.literal("Group '" + group + "' has no loaded dimension."));
             return 0;
         }
-        return teleportTo(p, spawn.newLevel(), spawn.pos(), spawn.yRot(), spawn.xRot(), gamemode);
+        return teleportTo(p, spawn.newLevel(), spawn.position(), spawn.yRot(), spawn.xRot(), gamemode);
     }
 
     private static int runCloneAlias(CommandContext<CommandSourceStack> ctx, Config.Alias alias) {
         ServerLevel source = ctx.getSource().getServer().getLevel(alias.dimension());
         if (source == null) {
             ctx.getSource().sendFailure(Component.literal(
-                    "Clone source dimension does not exist: " + alias.dimension().location()));
+                    "Clone source dimension does not exist: " + alias.dimension().identifier()));
             return 0;
         }
         ServerLevel target = resolveAutoTarget(ctx);
@@ -263,7 +274,7 @@ public class DimSwapCommands {
         ServerLevel target = server.getLevel(targetKey);
         if (target == null) {
             ctx.getSource().sendFailure(Component.literal(
-                    "Target dimension not loaded: " + targetKey.location()));
+                    "Target dimension not loaded: " + targetKey.identifier()));
         }
         return target;
     }
@@ -274,13 +285,13 @@ public class DimSwapCommands {
         // Respect the configured blacklists before doing anything destructive.
         if (Config.isCopyFromBlacklisted(source.dimension())) {
             ctx.getSource().sendFailure(Component.literal(
-                    "Dimension " + source.dimension().location() +
+                    "Dimension " + source.dimension().identifier() +
                     " is blacklisted as a clone source (copyFromBlacklist)."));
             return 0;
         }
         if (Config.isCopyToBlacklisted(target.dimension())) {
             ctx.getSource().sendFailure(Component.literal(
-                    "Dimension " + target.dimension().location() +
+                    "Dimension " + target.dimension().identifier() +
                     " is blacklisted as a clone target (copyToBlacklist)."));
             return 0;
         }
@@ -298,17 +309,17 @@ public class DimSwapCommands {
 
         final ResourceKey<Level> targetKeyFinal = target.dimension();
         ctx.getSource().sendSuccess(() -> Component.literal(
-                "Cloning " + source.dimension().location() + " -> " + targetKeyFinal.location() +
+                "Cloning " + source.dimension().identifier() + " -> " + targetKeyFinal.identifier() +
                 "... players in target dim will be teleported out."), true);
 
         // Move any players out of target dim before overwriting
         for (ServerPlayer p : new ArrayList<>(target.players())) {
-            var spawn = source.getSharedSpawnPos();
-            managedChangeDimension(p, new DimensionTransition(
+            var spawn = source.getRespawnData().pos();
+            managedChangeDimension(p, new TeleportTransition(
                     source,
                     new Vec3(spawn.getX() + 0.5, spawn.getY() + 0.1, spawn.getZ() + 0.5),
                     Vec3.ZERO, p.getYRot(), p.getXRot(),
-                    DimensionTransition.DO_NOTHING));
+                    TeleportTransition.DO_NOTHING));
             p.sendSystemMessage(Component.literal(
                     "[DimSwap] Moved out — creative dim is being re-cloned."));
         }
@@ -319,7 +330,7 @@ public class DimSwapCommands {
             try {
                 level.save(null, true, false);
             } catch (Throwable t) {
-                DimSwap.LOGGER.warn("save flush failed for {}", level.dimension().location(), t);
+                DimSwap.LOGGER.warn("save flush failed for {}", level.dimension().identifier(), t);
             }
             flushEntityStorage(level);
         }
@@ -385,8 +396,8 @@ public class DimSwapCommands {
         int offline = OfflinePlayerData.forEachOffline(server, root -> {
             CompoundTag ds = OfflinePlayerData.dimswapRoot(root);
             CompoundTag src;
-            if (ds.contains(sourceGroup, Tag.TAG_COMPOUND)) {
-                src = ds.getCompound(sourceGroup).copy();
+            if ((ds.get(sourceGroup) instanceof CompoundTag)) {
+                src = ds.getCompoundOrEmpty(sourceGroup).copy();
             } else {
                 src = PlayerState.synthesizeFromVanilla(root);
             }
@@ -411,7 +422,7 @@ public class DimSwapCommands {
         final String group = Config.groupForDim(dim.dimension());
 
         ctx.getSource().sendSuccess(() -> Component.literal(
-                "Importing " + dim.dimension().location() + " — clearing group '" + group +
+                "Importing " + dim.dimension().identifier() + " — clearing group '" + group +
                 "' state for all players..."), true);
 
         int online = 0;
@@ -438,14 +449,14 @@ public class DimSwapCommands {
     /** Clear a group's snapshot, spawn point, and matching ReturnContext in an offline DimSwap tag. */
     private static boolean clearGroupStateNbt(CompoundTag ds, String group) {
         boolean changed = false;
-        if (ds.contains(group, Tag.TAG_COMPOUND)) { ds.remove(group); changed = true; }
-        if (ds.contains("SpawnPoints", Tag.TAG_COMPOUND)) {
-            CompoundTag sp = ds.getCompound("SpawnPoints");
+        if ((ds.get(group) instanceof CompoundTag)) { ds.remove(group); changed = true; }
+        if ((ds.get("SpawnPoints") instanceof CompoundTag)) {
+            CompoundTag sp = ds.getCompoundOrEmpty("SpawnPoints");
             if (sp.contains(group)) { sp.remove(group); changed = true; }
         }
-        if (ds.contains("ReturnContext", Tag.TAG_COMPOUND)) {
-            CompoundTag rc = ds.getCompound("ReturnContext");
-            if (group.equals(rc.getString("SourceGroup"))) { ds.remove("ReturnContext"); changed = true; }
+        if ((ds.get("ReturnContext") instanceof CompoundTag)) {
+            CompoundTag rc = ds.getCompoundOrEmpty("ReturnContext");
+            if (group.equals(rc.getStringOr("SourceGroup", ""))) { ds.remove("ReturnContext"); changed = true; }
         }
         return changed;
     }
@@ -468,7 +479,7 @@ public class DimSwapCommands {
         ctx.getSource().sendSuccess(() -> Component.literal(
                 what + ". Server restarting in 5s."), true);
 
-        srv.tell(new TickTask(srv.getTickCount() + 100, () -> {
+        srv.schedule(new TickTask(srv.getTickCount() + 100, () -> {
             srv.getPlayerList().broadcastSystemMessage(
                     Component.literal("[DimSwap] Restarting now — see you in ~30 seconds.")
                             .withStyle(ChatFormatting.GOLD), false);
@@ -484,8 +495,8 @@ public class DimSwapCommands {
         if (Level.END.equals(key))       return worldDir.resolve("DIM1");
         return worldDir
                 .resolve("dimensions")
-                .resolve(key.location().getNamespace())
-                .resolve(key.location().getPath());
+                .resolve(key.identifier().getNamespace())
+                .resolve(key.identifier().getPath());
     }
 
     /**
@@ -504,7 +515,7 @@ public class DimSwapCommands {
             ((PersistentEntitySectionManagerAccessor) entityManager).dimswap$getPermanentStorage().flush(true);
         } catch (Throwable e) {
             DimSwap.LOGGER.warn("DimSwap: entity storage flush failed for {} — entity NBT in copy may be stale: {}",
-                    level.dimension().location(), e.getMessage());
+                    level.dimension().identifier(), e.getMessage());
         }
     }
 
@@ -536,9 +547,9 @@ public class DimSwapCommands {
      * which our DimensionChangeHandler intercepts to swap state.
      */
     private static int teleport(ServerPlayer p, ServerLevel target, String gamemode) {
-        ServerLevel current = p.serverLevel();
+        ServerLevel current = p.level();
         if (current.dimension().equals(target.dimension())) {
-            p.sendSystemMessage(Component.literal("Already in " + target.dimension().location()));
+            p.sendSystemMessage(Component.literal("Already in " + target.dimension().identifier()));
             return 0;
         }
 
@@ -561,10 +572,10 @@ public class DimSwapCommands {
     }
 
     /** Run a DimSwap-initiated dimension change, flagged managed for the duration. */
-    private static void managedChangeDimension(ServerPlayer p, DimensionTransition transition) {
+    private static void managedChangeDimension(ServerPlayer p, TeleportTransition transition) {
         managedTeleports.add(p.getUUID());
         try {
-            p.changeDimension(transition);
+            p.teleport(transition);
         } finally {
             managedTeleports.remove(p.getUUID());
         }
@@ -578,12 +589,12 @@ public class DimSwapCommands {
      * laid out to match. Called next-tick by {@code DimensionChangeHandler}.
      */
     public static void portalRedirect(ServerPlayer p, ResourceKey<Level> destKey) {
-        MinecraftServer server = p.getServer();
+        MinecraftServer server = p.level().getServer();
         if (server == null) return;
         ServerLevel dest = server.getLevel(destKey);
         if (dest == null) {
             DimSwap.LOGGER.warn("DimSwap: portal destination {} is not loaded — portal blocked",
-                    destKey.location());
+                    destKey.identifier());
             return;
         }
         teleportTo(p, dest, new Vec3(p.getX(), p.getY(), p.getZ()), p.getYRot(), p.getXRot(), null);
@@ -597,14 +608,14 @@ public class DimSwapCommands {
      */
     private static int teleportTo(ServerPlayer p, ServerLevel target, Vec3 pos,
                                   float yaw, float pitch, String gamemode) {
-        if (p.serverLevel().dimension().equals(target.dimension())) {
-            p.sendSystemMessage(Component.literal("Already in " + target.dimension().location()));
+        if (p.level().dimension().equals(target.dimension())) {
+            p.sendSystemMessage(Component.literal("Already in " + target.dimension().identifier()));
             return 0;
         }
 
-        managedChangeDimension(p, new DimensionTransition(
+        managedChangeDimension(p, new TeleportTransition(
                 target, pos, Vec3.ZERO, yaw, pitch,
-                DimensionTransition.DO_NOTHING));
+                TeleportTransition.DO_NOTHING));
 
         if (gamemode != null && !gamemode.isBlank()) {
             GameType gm = GameType.byName(gamemode, null);
@@ -616,7 +627,7 @@ public class DimSwapCommands {
         }
 
         DimSwap.LOGGER.debug("DimSwap: teleported {} -> {}",
-                p.getName().getString(), target.dimension().location());
+                p.getName().getString(), target.dimension().identifier());
         return 1;
     }
 }

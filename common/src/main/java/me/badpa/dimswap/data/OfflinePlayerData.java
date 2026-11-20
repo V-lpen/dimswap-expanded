@@ -28,7 +28,7 @@ import java.util.function.Predicate;
  */
 public final class OfflinePlayerData {
 
-    public static String dataKey() { return PData.key(); }
+    public static final String NEOFORGE_DATA = PData.KEY;
     public static final String DIMSWAP_ROOT = "DimSwap";
 
     private OfflinePlayerData() {}
@@ -77,7 +77,7 @@ public final class OfflinePlayerData {
 
     /** Get (creating if absent) a child compound of {@code parent}. */
     public static CompoundTag childCompound(CompoundTag parent, String key) {
-        if (parent.contains(key, Tag.TAG_COMPOUND)) return parent.getCompound(key);
+        if ((parent.get(key) instanceof CompoundTag)) return parent.getCompoundOrEmpty(key);
         CompoundTag fresh = new CompoundTag();
         parent.put(key, fresh);
         return fresh;
@@ -85,6 +85,6 @@ public final class OfflinePlayerData {
 
     /** The DimSwap root compound inside an offline player's root NBT (created if absent). */
     public static CompoundTag dimswapRoot(CompoundTag root) {
-        return childCompound(childCompound(root, dataKey()), DIMSWAP_ROOT);
+        return childCompound(childCompound(root, NEOFORGE_DATA), DIMSWAP_ROOT);
     }
 }

@@ -4,7 +4,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
@@ -29,7 +29,7 @@ public final class SpawnPointStore {
 
     public static void set(ServerPlayer player, String group, Spawn s) {
         CompoundTag t = new CompoundTag();
-        t.putString("Dimension", s.dimension().location().toString());
+        t.putString("Dimension", s.dimension().identifier().toString());
         t.putDouble("X", s.x());
         t.putDouble("Y", s.y());
         t.putDouble("Z", s.z());
@@ -41,14 +41,14 @@ public final class SpawnPointStore {
     @Nullable
     public static Spawn get(ServerPlayer player, String group) {
         CompoundTag sp = spawnRoot(player);
-        if (!sp.contains(group, Tag.TAG_COMPOUND)) return null;
-        CompoundTag t = sp.getCompound(group);
-        ResourceLocation rl = ResourceLocation.tryParse(t.getString("Dimension"));
+        if (!(sp.get(group) instanceof CompoundTag)) return null;
+        CompoundTag t = sp.getCompoundOrEmpty(group);
+        Identifier rl = Identifier.tryParse(t.getStringOr("Dimension", ""));
         if (rl == null) return null;
         ResourceKey<Level> dim = ResourceKey.create(Registries.DIMENSION, rl);
         return new Spawn(dim,
-                t.getDouble("X"), t.getDouble("Y"), t.getDouble("Z"),
-                t.getFloat("Yaw"), t.getFloat("Pitch"));
+                t.getDoubleOr("X", 0d), t.getDoubleOr("Y", 0d), t.getDoubleOr("Z", 0d),
+                t.getFloatOr("Yaw", 0f), t.getFloatOr("Pitch", 0f));
     }
 
     public static void clear(ServerPlayer player, String group) {
@@ -57,21 +57,21 @@ public final class SpawnPointStore {
 
     private static CompoundTag spawnRoot(ServerPlayer player) {
         CompoundTag root = root(player);
-        if (!root.contains(SP_KEY, Tag.TAG_COMPOUND)) {
+        if (!(root.get(SP_KEY) instanceof CompoundTag)) {
             CompoundTag fresh = new CompoundTag();
             root.put(SP_KEY, fresh);
             return fresh;
         }
-        return root.getCompound(SP_KEY);
+        return root.getCompoundOrEmpty(SP_KEY);
     }
 
     private static CompoundTag root(ServerPlayer player) {
         CompoundTag data = PData.get(player);
-        if (!data.contains(ROOT_KEY, Tag.TAG_COMPOUND)) {
+        if (!(data.get(ROOT_KEY) instanceof CompoundTag)) {
             CompoundTag fresh = new CompoundTag();
             data.put(ROOT_KEY, fresh);
             return fresh;
         }
-        return data.getCompound(ROOT_KEY);
+        return data.getCompoundOrEmpty(ROOT_KEY);
     }
 }

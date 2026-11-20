@@ -38,10 +38,9 @@ DimSwap saves the player's full state right before a cross-group dimension chang
 
 ### Dependencies
 
-- **Fabric**: Fabric Loader 0.16+, Fabric API, Minecraft 1.21.1. Incompatible with Sinytra Connector.
-- **NeoForge**: NeoForge 21.1.x, Minecraft 1.21.1
-- **Optional (Fabric)**: [Trinkets](https://modrinth.com/mod/trinkets) or [Accessories](https://modrinth.com/mod/accessories) — accessory slots are group-scoped. If Accessories is installed (including with its Trinkets compat layer), only Accessories is used so nothing is handled twice.
-- **Optional (NeoForge)**: [Curios](https://modrinth.com/mod/curios) — Curios slots are group-scoped (`save.curios`).
+- **Fabric**: Fabric Loader 0.16+, Fabric API, Minecraft 26.3. Incompatible with Sinytra Connector.
+- **NeoForge**: NeoForge 26.3.x, Minecraft 26.3
+- **Accessory slots** (Trinkets / Accessories / Curios) are not supported on 26.3 yet: there is no 26.3 build of those mods. The 1.21.1 branch (`main`) supports them.
 - **Optional**: [Carry On](https://modrinth.com/mod/carry-on) — for group-scoping the block/entity a player is holding. Detected automatically; without it the mod still works for everything else.
 
 ## Configuration
@@ -286,7 +285,7 @@ Details:
 #         neoforge/build/libs/dimswap-neoforge-<version>.jar
 ```
 
-Requires JDK 21. Layout: `common/` (shared code, mixins, resources; compiled into both jars), `fabric/` and `neoforge/` (entrypoint, `Platform` implementation, accessory-slot compat). Loader differences go behind `me.badpa.dimswap.platform.Platform`; loader events are forwarded to `DimSwap.on*`. Test with `./gradlew :fabric:runServer` or `:neoforge:runServer`.
+Requires JDK 25 (the Gradle toolchain downloads it). Layout: `common/` (shared code, mixins, resources; compiled into both jars), `fabric/` and `neoforge/` (entrypoint, `Platform` implementation, accessory-slot compat). Loader differences go behind `me.badpa.dimswap.platform.Platform`; loader events are forwarded to `DimSwap.on*`. Test with `./gradlew :fabric:runServer` or `:neoforge:runServer`.
 
 ## License
 

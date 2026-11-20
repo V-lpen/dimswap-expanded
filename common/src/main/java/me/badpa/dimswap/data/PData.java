@@ -1,23 +1,28 @@
 package me.badpa.dimswap.data;
 
-import me.badpa.dimswap.platform.Platform;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * DimSwap's persistent per-player compound. NeoForge already has one on every entity
- * ({@code getPersistentData}, saved under {@code NeoForgeData}); on Fabric a mixin adds
- * one saved under {@code dimswap:data}. The loader module decides via {@link Platform}.
+ * Fabric stand-in for NeoForge's {@code Entity#getPersistentData()}. The compound
+ * lives on every ServerPlayer (added by {@code ServerPlayerMixin}) and is saved
+ * under the top-level {@link #KEY} tag of the player .dat.
  */
 public final class PData {
+    public static final String KEY = "dimswap:data";
+
     private PData() {}
 
-    /** Top-level key of the compound in the saved player .dat. */
-    public static String key() {
-        return Platform.get().persistentDataKey();
+    public interface Holder {
+        CompoundTag dimswap$getPersistentData();
+        void dimswap$setPersistentData(CompoundTag tag);
     }
 
     public static CompoundTag get(ServerPlayer player) {
-        return Platform.get().persistentData(player);
+        return ((Holder) player).dimswap$getPersistentData();
+    }
+
+    public static void set(ServerPlayer player, CompoundTag tag) {
+        ((Holder) player).dimswap$setPersistentData(tag);
     }
 }

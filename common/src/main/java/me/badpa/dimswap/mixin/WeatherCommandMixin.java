@@ -7,7 +7,7 @@ import me.badpa.dimswap.gamerules.GroupClock;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.commands.WeatherCommand;
-import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.saveddata.WeatherData;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
@@ -15,10 +15,18 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(WeatherCommand.class)
 public abstract class WeatherCommandMixin {
     @WrapOperation(method = {"setClear", "setRain", "setThunder"}, at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/server/MinecraftServer;overworld()Lnet/minecraft/server/level/ServerLevel;"))
-    private static ServerLevel dimswap$groupLevel(MinecraftServer server, Operation<ServerLevel> original,
-                                                  @Local(argsOnly = true) CommandSourceStack source) {
-        ServerLevel level = source.getLevel();
-        return GroupClock.weather(level.dimension()) != null ? level : original.call(server);
+            target = "Lnet/minecraft/server/MinecraftServer;setWeatherParameters(IIZZ)V"))
+    private static void dimswap$groupWeather(MinecraftServer server, int clear, int rain, boolean raining, boolean thundering,
+                                             Operation<Void> original, @Local(argsOnly = true) CommandSourceStack source) {
+        WeatherData w = GroupClock.weather(source.getLevel().dimension());
+        if (w == null) {
+            original.call(server, clear, rain, raining, thundering);
+            return;
+        }
+        w.setClearWeatherTime(clear);
+        w.setRainTime(rain);
+        w.setThunderTime(rain);
+        w.setRaining(raining);
+        w.setThundering(thundering);
     }
 }

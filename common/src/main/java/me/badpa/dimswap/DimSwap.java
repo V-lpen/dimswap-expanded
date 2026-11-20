@@ -79,6 +79,10 @@ public final class DimSwap {
         EditorServer.close();
     }
 
+    public static void onServerTick(MinecraftServer server) {
+        GroupClock.tick();
+    }
+
     public static void onServerStopped(MinecraftServer server) {
         GroupClock.setServer(null);
     }

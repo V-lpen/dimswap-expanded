@@ -4,7 +4,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
@@ -51,7 +51,7 @@ public final class ReturnContext {
         CompoundTag t = new CompoundTag();
         t.putBoolean("Active", true);
         t.putString("SourceGroup", rc.sourceGroup);
-        t.putString("SourceDimension", rc.sourceDimension.location().toString());
+        t.putString("SourceDimension", rc.sourceDimension.identifier().toString());
         t.putDouble("X", rc.x);
         t.putDouble("Y", rc.y);
         t.putDouble("Z", rc.z);
@@ -64,16 +64,16 @@ public final class ReturnContext {
     @Nullable
     public static ReturnContext read(ServerPlayer player) {
         CompoundTag root = root(player);
-        if (!root.contains(RC_KEY, Tag.TAG_COMPOUND)) return null;
-        CompoundTag t = root.getCompound(RC_KEY);
-        if (!t.getBoolean("Active")) return null;
-        ResourceLocation rl = ResourceLocation.tryParse(t.getString("SourceDimension"));
+        if (!(root.get(RC_KEY) instanceof CompoundTag)) return null;
+        CompoundTag t = root.getCompoundOrEmpty(RC_KEY);
+        if (!t.getBooleanOr("Active", false)) return null;
+        Identifier rl = Identifier.tryParse(t.getStringOr("SourceDimension", ""));
         if (rl == null) return null;
         ResourceKey<Level> dim = ResourceKey.create(Registries.DIMENSION, rl);
         return new ReturnContext(
-                t.getString("SourceGroup"), dim,
-                t.getDouble("X"), t.getDouble("Y"), t.getDouble("Z"),
-                t.getFloat("Yaw"), t.getFloat("Pitch"));
+                t.getStringOr("SourceGroup", ""), dim,
+                t.getDoubleOr("X", 0d), t.getDoubleOr("Y", 0d), t.getDoubleOr("Z", 0d),
+                t.getFloatOr("Yaw", 0f), t.getFloatOr("Pitch", 0f));
     }
 
     public static boolean isActive(ServerPlayer player) {
@@ -87,11 +87,11 @@ public final class ReturnContext {
 
     private static CompoundTag root(ServerPlayer player) {
         CompoundTag data = PData.get(player);
-        if (!data.contains(ROOT_KEY, Tag.TAG_COMPOUND)) {
+        if (!(data.get(ROOT_KEY) instanceof CompoundTag)) {
             CompoundTag fresh = new CompoundTag();
             data.put(ROOT_KEY, fresh);
             return fresh;
         }
-        return data.getCompound(ROOT_KEY);
+        return data.getCompoundOrEmpty(ROOT_KEY);
     }
 }

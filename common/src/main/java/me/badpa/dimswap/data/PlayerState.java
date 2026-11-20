@@ -11,9 +11,9 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
-import net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket;
+import net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.player.Player;
@@ -38,13 +38,12 @@ public final class PlayerState {
     /** The position saved with this snapshot (dimension + coords), or null if none. */
     @org.jetbrains.annotations.Nullable
     public SpawnPointStore.Spawn savedPosition() {
-        if (!tag.contains("Pos", Tag.TAG_COMPOUND)) return null;
-        CompoundTag pos = tag.getCompound("Pos");
-        ResourceLocation rl = ResourceLocation.tryParse(pos.getString("Dim"));
+        if (!(tag.get("Pos") instanceof CompoundTag pos)) return null;
+        net.minecraft.resources.Identifier rl = net.minecraft.resources.Identifier.tryParse(pos.getStringOr("Dim", ""));
         if (rl == null) return null;
         return new SpawnPointStore.Spawn(ResourceKey.create(Registries.DIMENSION, rl),
-                pos.getDouble("X"), pos.getDouble("Y"), pos.getDouble("Z"),
-                pos.getFloat("Yaw"), pos.getFloat("Pitch"));
+                pos.getDoubleOr("X", 0d), pos.getDoubleOr("Y", 0d), pos.getDoubleOr("Z", 0d),
+                pos.getFloatOr("Yaw", 0f), pos.getFloatOr("Pitch", 0f));
     }
     public static PlayerState fromNbt(CompoundTag tag) { return new PlayerState(tag); }
 
@@ -65,14 +64,14 @@ public final class PlayerState {
             if (!stack.isEmpty()) {
                 net.minecraft.nbt.CompoundTag slotTag = new net.minecraft.nbt.CompoundTag();
                 slotTag.putByte("Slot", (byte) i);
-                inv.add(stack.save(regs, slotTag));
+                inv.add(ItemNbt.save(regs, stack, slotTag));
             }
         }
         t.put("Inventory", inv);
-        t.putInt("SelectedItemSlot", player.getInventory().selected);
+        t.putInt("SelectedItemSlot", player.getInventory().getSelectedSlot());
 
         if (flags.enderChest) {
-            ListTag ec = player.getEnderChestInventory().createTag(regs);
+            ListTag ec = ItemNbt.writeContainer(player.getEnderChestInventory(), regs);
             t.put("EnderItems", ec);
         }
 
@@ -96,7 +95,6 @@ public final class PlayerState {
             CompoundTag food = new CompoundTag();
             food.putInt("foodLevel", fd.getFoodLevel());
             food.putFloat("foodSaturationLevel", fd.getSaturationLevel());
-            food.putFloat("foodExhaustionLevel", fd.getExhaustionLevel());
             t.put("Food", food);
         }
 
@@ -110,7 +108,7 @@ public final class PlayerState {
 
         if (flags.position) {
             CompoundTag pos = new CompoundTag();
-            pos.putString("Dim", player.level().dimension().location().toString());
+            pos.putString("Dim", player.level().dimension().identifier().toString());
             pos.putDouble("X", player.getX());
             pos.putDouble("Y", player.getY());
             pos.putDouble("Z", player.getZ());
@@ -119,7 +117,7 @@ public final class PlayerState {
             t.put("Pos", pos);
         }
 
-        // Optional accessory-slot mods (Trinkets / Accessories / Curios, per loader).
+        // Optional accessory-slot mods (per loader).
         for (SlotCompat sc : Platform.get().slotCompats()) {
             if (!sc.enabled(flags)) continue;
             try {
@@ -155,31 +153,31 @@ public final class PlayerState {
      */
     public static CompoundTag synthesizeFromVanilla(CompoundTag root) {
         CompoundTag t = new CompoundTag();
-        if (root.contains("Inventory", Tag.TAG_LIST)) {
-            t.put("Inventory", root.getList("Inventory", Tag.TAG_COMPOUND).copy());
+        if ((root.get("Inventory") instanceof net.minecraft.nbt.ListTag)) {
+            t.put("Inventory", root.getListOrEmpty("Inventory").copy());
         }
-        if (root.contains("SelectedItemSlot")) t.putInt("SelectedItemSlot", root.getInt("SelectedItemSlot"));
-        if (root.contains("EnderItems", Tag.TAG_LIST)) {
-            t.put("EnderItems", root.getList("EnderItems", Tag.TAG_COMPOUND).copy());
+        if (root.contains("SelectedItemSlot")) t.putInt("SelectedItemSlot", root.getIntOr("SelectedItemSlot", 0));
+        if ((root.get("EnderItems") instanceof net.minecraft.nbt.ListTag)) {
+            t.put("EnderItems", root.getListOrEmpty("EnderItems").copy());
         }
-        if (root.contains("XpLevel")) t.putInt("XpLevel", root.getInt("XpLevel"));
-        if (root.contains("XpP"))     t.putFloat("XpP", root.getFloat("XpP"));
-        if (root.contains("XpTotal")) t.putInt("XpTotal", root.getInt("XpTotal"));
-        if (root.contains("active_effects", Tag.TAG_LIST)) {
-            t.put("ActiveEffects", root.getList("active_effects", Tag.TAG_COMPOUND).copy());
+        if (root.contains("XpLevel")) t.putInt("XpLevel", root.getIntOr("XpLevel", 0));
+        if (root.contains("XpP"))     t.putFloat("XpP", root.getFloatOr("XpP", 0f));
+        if (root.contains("XpTotal")) t.putInt("XpTotal", root.getIntOr("XpTotal", 0));
+        if ((root.get("active_effects") instanceof net.minecraft.nbt.ListTag)) {
+            t.put("ActiveEffects", root.getListOrEmpty("active_effects").copy());
         }
         if (root.contains("foodLevel")) {
             CompoundTag food = new CompoundTag();
-            food.putInt("foodLevel", root.getInt("foodLevel"));
-            food.putFloat("foodSaturationLevel", root.getFloat("foodSaturationLevel"));
-            food.putFloat("foodExhaustionLevel", root.getFloat("foodExhaustionLevel"));
+            food.putInt("foodLevel", root.getIntOr("foodLevel", 0));
+            food.putFloat("foodSaturationLevel", root.getFloatOr("foodSaturationLevel", 0f));
+            food.putFloat("foodExhaustionLevel", root.getFloatOr("foodExhaustionLevel", 0f));
             t.put("Food", food);
         }
-        if (root.contains("Air"))    t.putInt("Air", root.getInt("Air"));
-        if (root.contains("Fire"))   t.putInt("Fire", root.getInt("Fire"));
-        if (root.contains("Health")) t.putFloat("Health", root.getFloat("Health"));
+        if (root.contains("Air"))    t.putInt("Air", root.getIntOr("Air", 0));
+        if (root.contains("Fire"))   t.putInt("Fire", root.getIntOr("Fire", 0));
+        if (root.contains("Health")) t.putFloat("Health", root.getFloatOr("Health", 0f));
         if (root.contains("playerGameType")) {
-            t.putString("GameMode", GameType.byId(root.getInt("playerGameType")).getName());
+            t.putString("GameMode", GameType.byId(root.getIntOr("playerGameType", 0)).getName());
         }
         return t;
     }
@@ -203,57 +201,56 @@ public final class PlayerState {
         // Wipe live state first to ensure a clean slate
         wipe(player, group);
 
-        if (tag.contains("Inventory", Tag.TAG_LIST)) {
-            net.minecraft.nbt.ListTag invList = tag.getList("Inventory", Tag.TAG_COMPOUND);
+        if ((tag.get("Inventory") instanceof net.minecraft.nbt.ListTag)) {
+            net.minecraft.nbt.ListTag invList = tag.getListOrEmpty("Inventory");
             net.minecraft.world.entity.player.Inventory inventory = player.getInventory();
             for (int i = 0; i < invList.size(); i++) {
-                net.minecraft.nbt.CompoundTag slotTag = invList.getCompound(i);
-                int slot = slotTag.getByte("Slot") & 255;
-                net.minecraft.world.item.ItemStack.parse(regs, slotTag).ifPresent(stack -> {
+                net.minecraft.nbt.CompoundTag slotTag = invList.getCompoundOrEmpty(i);
+                int slot = slotTag.getByteOr("Slot", (byte) 0) & 255;
+                ItemNbt.parse(regs, slotTag).ifPresent(stack -> {
                     if (slot < inventory.getContainerSize()) {
                         inventory.setItem(slot, stack);
                     }
                 });
             }
         }
-        if (tag.contains("SelectedItemSlot", Tag.TAG_INT)) {
-            player.getInventory().selected = Math.max(0, Math.min(8, tag.getInt("SelectedItemSlot")));
+        if ((tag.get("SelectedItemSlot") instanceof net.minecraft.nbt.NumericTag)) {
+            player.getInventory().setSelectedSlot(Math.max(0, Math.min(8, tag.getIntOr("SelectedItemSlot", 0))));
             // The server-side field alone doesn't reach the client. Without this packet the
             // client keeps its old hotbar slot while the server uses the restored one, so
             // right-click/place acts on a different (often empty) stack and gets rejected.
-            player.connection.send(new ClientboundSetCarriedItemPacket(player.getInventory().selected));
+            player.connection.send(new ClientboundSetHeldSlotPacket(player.getInventory().getSelectedSlot()));
         }
 
-        if (flags.enderChest && tag.contains("EnderItems", Tag.TAG_LIST)) {
-            player.getEnderChestInventory().fromTag(tag.getList("EnderItems", Tag.TAG_COMPOUND), regs);
+        if (flags.enderChest && (tag.get("EnderItems") instanceof net.minecraft.nbt.ListTag)) {
+            ItemNbt.readContainer(player.getEnderChestInventory(), tag.getListOrEmpty("EnderItems"), regs);
         }
 
         if (flags.xp) {
-            if (tag.contains("XpLevel"))   player.experienceLevel    = tag.getInt("XpLevel");
-            if (tag.contains("XpP"))       player.experienceProgress = tag.getFloat("XpP");
-            if (tag.contains("XpTotal"))   player.totalExperience    = tag.getInt("XpTotal");
+            if (tag.contains("XpLevel"))   player.experienceLevel    = tag.getIntOr("XpLevel", 0);
+            if (tag.contains("XpP"))       player.experienceProgress = tag.getFloatOr("XpP", 0f);
+            if (tag.contains("XpTotal"))   player.totalExperience    = tag.getIntOr("XpTotal", 0);
         }
 
-        if (flags.effects && tag.contains("ActiveEffects", Tag.TAG_LIST)) {
-            for (Tag t : tag.getList("ActiveEffects", Tag.TAG_COMPOUND)) {
+        if (flags.effects && (tag.get("ActiveEffects") instanceof net.minecraft.nbt.ListTag)) {
+            for (Tag t : tag.getListOrEmpty("ActiveEffects")) {
                 MobEffectInstance.CODEC.parse(NbtOps.INSTANCE, t).result().ifPresent(player::addEffect);
             }
         }
 
-        if (flags.food && tag.contains("Food", Tag.TAG_COMPOUND)) {
-            CompoundTag food = tag.getCompound("Food");
+        if (flags.food && (tag.get("Food") instanceof CompoundTag)) {
+            CompoundTag food = tag.getCompoundOrEmpty("Food");
             FoodData fd = player.getFoodData();
-            if (food.contains("foodLevel"))            fd.setFoodLevel(food.getInt("foodLevel"));
-            if (food.contains("foodSaturationLevel"))  fd.setSaturation(food.getFloat("foodSaturationLevel"));
-            if (food.contains("foodExhaustionLevel"))  fd.setExhaustion(food.getFloat("foodExhaustionLevel"));
+            if (food.contains("foodLevel"))            fd.setFoodLevel(food.getIntOr("foodLevel", 0));
+            if (food.contains("foodSaturationLevel"))  fd.setSaturation(food.getFloatOr("foodSaturationLevel", 0f));
         }
 
-        if (flags.air  && tag.contains("Air"))    player.setAirSupply(tag.getInt("Air"));
-        if (flags.fire && tag.contains("Fire"))   player.setRemainingFireTicks(tag.getInt("Fire"));
-        if (flags.health && tag.contains("Health")) player.setHealth(tag.getFloat("Health"));
+        if (flags.air  && tag.contains("Air"))    player.setAirSupply(tag.getIntOr("Air", 0));
+        if (flags.fire && tag.contains("Fire"))   player.setRemainingFireTicks(tag.getIntOr("Fire", 0));
+        if (flags.health && tag.contains("Health")) player.setHealth(tag.getFloatOr("Health", 0f));
 
-        if (flags.gamemode && tag.contains("GameMode", Tag.TAG_STRING)) {
-            GameType gm = GameType.byName(tag.getString("GameMode"), GameType.SURVIVAL);
+        if (flags.gamemode && (tag.get("GameMode") instanceof net.minecraft.nbt.StringTag)) {
+            GameType gm = GameType.byName(tag.getStringOr("GameMode", ""), GameType.SURVIVAL);
             player.setGameMode(gm);
         }
 
@@ -278,16 +275,16 @@ public final class PlayerState {
         player.inventoryMenu.sendAllDataToRemote();
 
         // Teleport to saved position (player is already in the new dim — just move them within it)
-        if (restorePosition && flags.position && tag.contains("Pos", Tag.TAG_COMPOUND)) {
-            CompoundTag pos = tag.getCompound("Pos");
-            String dimStr = pos.getString("Dim");
-            ResourceLocation rl = ResourceLocation.tryParse(dimStr);
+        if (restorePosition && flags.position && (tag.get("Pos") instanceof CompoundTag)) {
+            CompoundTag pos = tag.getCompoundOrEmpty("Pos");
+            String dimStr = pos.getStringOr("Dim", "");
+            Identifier rl = Identifier.tryParse(dimStr);
             if (rl != null) {
                 ResourceKey<Level> targetDim = ResourceKey.create(Registries.DIMENSION, rl);
                 if (player.level().dimension().equals(targetDim)) {
                     player.connection.teleport(
-                            pos.getDouble("X"), pos.getDouble("Y"), pos.getDouble("Z"),
-                            pos.getFloat("Yaw"), pos.getFloat("Pitch")
+                            pos.getDoubleOr("X", 0d), pos.getDoubleOr("Y", 0d), pos.getDoubleOr("Z", 0d),
+                            pos.getFloatOr("Yaw", 0f), pos.getFloatOr("Pitch", 0f)
                     );
                 }
             }
@@ -325,7 +322,6 @@ public final class PlayerState {
             FoodData fd = player.getFoodData();
             fd.setFoodLevel(20);
             fd.setSaturation(5f);
-            fd.setExhaustion(0f);
         }
 
         if (flags.air)    player.setAirSupply(player.getMaxAirSupply());

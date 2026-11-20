@@ -9,8 +9,8 @@ public final class DifficultySync {
     private DifficultySync() {}
 
     public static void sync(ServerPlayer player) {
-        boolean locked = player.server.getWorldData().isDifficultyLocked();
-        player.connection.send(new ClientboundChangeDifficultyPacket(player.serverLevel().getDifficulty(), locked));
+        boolean locked = player.level().getServer().getWorldData().isDifficultyLocked();
+        player.connection.send(new ClientboundChangeDifficultyPacket(player.level().getDifficulty(), locked));
     }
 
     public static void syncAll(MinecraftServer server) {

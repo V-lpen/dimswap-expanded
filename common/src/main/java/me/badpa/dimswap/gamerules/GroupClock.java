@@ -1,188 +1,218 @@
 package me.badpa.dimswap.gamerules;
 
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import me.badpa.dimswap.config.Config;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
+import me.badpa.dimswap.mixin.ServerClockManagerAccessor;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.clock.PackedClockStates;
+import net.minecraft.world.clock.ServerClockManager;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.saveddata.SavedData;
-import net.minecraft.world.level.storage.ServerLevelData;
+import net.minecraft.world.level.saveddata.SavedDataType;
+import net.minecraft.world.level.saveddata.WeatherData;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.Map;
+import java.util.Optional;
 
 /**
- * Per-group day time and weather, so {@code doDaylightCycle} / {@code doWeatherCycle}
- * can be overridden per group.
+ * Per-group world clocks and weather, so {@code minecraft:advance_time} /
+ * {@code minecraft:advance_weather} can be overridden per group.
  *
- * <p>Vanilla gives every non-overworld level a {@code DerivedLevelData} that reads
- * and writes the overworld's clock and weather. When a group (other than the
- * overworld's own group) has per-group gamerules enabled, its levels get their own
- * state from here instead (see {@code DerivedLevelDataMixin}). All levels in the
- * group share that one state, so the group stays in sync. The state is seeded from
- * the overworld the first time it is used, and saved in the overworld's data folder
- * ({@code data/dimswap_group_clock.dat}).
+ * <p>In 26.x all clocks live in one server-wide {@link ServerClockManager} and
+ * weather in one server-wide {@link WeatherData}. When a group (other than the
+ * overworld's own group) overrides one of these rules, its levels get their own
+ * clock manager / weather data from here instead, seeded from the server's current
+ * state the first time. All levels in the group share them. They are saved in
+ * {@code data/dimswap/group_clock.dat}. Removing the override drops the group's
+ * state, so turning it back on starts from the server's clock again.
  *
- * <p>The overworld's group keeps the real overworld clock and weather,
- * which follow the overworld group's rules.
+ * <p>Only one group's rules can be "current" while a clock manager ticks or builds
+ * its sync packet, so that is passed through {@link #CURRENT_RULES}.
  */
 public final class GroupClock extends SavedData {
-    public static final String TIME_RULE = "doDaylightCycle";
-    public static final String WEATHER_RULE = "doWeatherCycle";
-    private static final String FILE = "dimswap_group_clock";
+    public static final String TIME_RULE = "minecraft:advance_time";
+    public static final String WEATHER_RULE = "minecraft:advance_weather";
+
+    private record Stored(Optional<PackedClockStates> clocks, Optional<WeatherData> weather) {
+        static final Codec<Stored> CODEC = RecordCodecBuilder.create(i -> i.group(
+                PackedClockStates.CODEC.optionalFieldOf("clocks").forGetter(Stored::clocks),
+                WeatherData.CODEC.optionalFieldOf("weather").forGetter(Stored::weather)
+        ).apply(i, Stored::new));
+    }
+
+    private static final Codec<GroupClock> CODEC = Codec.unboundedMap(Codec.STRING, Stored.CODEC)
+            .xmap(GroupClock::new, GroupClock::snapshot);
+
+    public static final SavedDataType<GroupClock> TYPE = new SavedDataType<>(
+            Identifier.fromNamespaceAndPath("dimswap", "group_clock"), GroupClock::new, CODEC, null);
+
+    /** Rules the clock code should read instead of the global rules (null: use the global ones). */
+    public static final ThreadLocal<GameRules> CURRENT_RULES = new ThreadLocal<>();
 
     @Nullable private static MinecraftServer server;
     @Nullable private static GroupClock loaded;
+    private static int lastGeneration = -1;
 
-    public static final class State {
-        public boolean timeSeeded, weatherSeeded;
-        public long dayTime;
-        public int clearWeatherTime, rainTime, thunderTime;
-        public boolean raining, thundering;
-        /** Server tick the shared state last advanced on; keeps N levels from advancing it N times. */
-        transient int lastTimeTick = -1, lastWeatherTick = -1;
+    private final Map<String, PackedClockStates> pendingClocks = new HashMap<>();
+    private final Map<String, ServerClockManager> clocks = new HashMap<>();
+    private final Map<String, WeatherData> weathers = new HashMap<>();
+    private final Map<String, Integer> lastWeatherTick = new HashMap<>();
 
-        public boolean firstTimeTick(int tick) {
-            if (lastTimeTick == tick) return false;
-            lastTimeTick = tick;
-            return true;
-        }
+    private GroupClock() {}
 
-        public boolean firstWeatherTick(int tick) {
-            if (lastWeatherTick == tick) return false;
-            lastWeatherTick = tick;
-            return true;
-        }
+    private GroupClock(Map<String, Stored> stored) {
+        stored.forEach((g, s) -> {
+            s.clocks().ifPresent(c -> pendingClocks.put(g, c));
+            s.weather().ifPresent(w -> weathers.put(g, w));
+        });
     }
 
-    private final Map<String, State> states = new HashMap<>();
+    private Map<String, Stored> snapshot() {
+        Map<String, Stored> out = new HashMap<>();
+        for (String g : allGroups()) {
+            ServerClockManager m = clocks.get(g);
+            Optional<PackedClockStates> c = m != null ? Optional.of(m.packState()) : Optional.ofNullable(pendingClocks.get(g));
+            out.put(g, new Stored(c, Optional.ofNullable(weathers.get(g))));
+        }
+        return out;
+    }
+
+    private java.util.Set<String> allGroups() {
+        java.util.Set<String> s = new java.util.HashSet<>(clocks.keySet());
+        s.addAll(pendingClocks.keySet());
+        s.addAll(weathers.keySet());
+        return s;
+    }
+
+    // ── lifecycle ────────────────────────────────────────────────────────────
 
     public static void setServer(@Nullable MinecraftServer s) {
         server = s;
         loaded = null;
-    }
-
-    /** True if {@code dim}'s group runs its own clock / weather (every group except the overworld's, while per-group gamerules are on). */
-    public static boolean independent(ResourceKey<Level> dim, String rule) {
-        if (!Config.groupGameRulesEnabled()) return false;
-        String group = Config.groupForDim(dim);
-        if (group.equals(Config.groupForDim(Level.OVERWORLD))) return false;
-        // Every other group keeps its own clock / weather, so /time and /weather stay inside the group.
-        return true;
-    }
-
-    /** The group's own time state, or null if it shares the overworld's clock. */
-    @Nullable
-    public static State time(@Nullable ResourceKey<Level> dim) {
-        return state(dim, TIME_RULE);
-    }
-
-    /** The group's own weather state, or null if it shares the overworld's weather. */
-    @Nullable
-    public static State weather(@Nullable ResourceKey<Level> dim) {
-        return state(dim, WEATHER_RULE);
-    }
-
-    /**
-     * Levels that share a clock (or weather) get the same key: the group name when
-     * the group is independent, "" for everyone following the overworld.
-     */
-    public static String shareKey(ResourceKey<Level> dim, String rule) {
-        return independent(dim, rule) ? Config.groupForDim(dim) : "";
-    }
-
-    @Nullable
-    private static State state(@Nullable ResourceKey<Level> dim, String rule) {
-        if (dim == null || server == null) return null;
-        GroupClock data = data();
-        if (data == null) return null;
-        String group = Config.groupForDim(dim);
-        boolean time = rule.equals(TIME_RULE);
-        if (!independent(dim, rule)) {
-            // Forget the old values so turning it back on starts from the overworld's again.
-            State s = data.states.get(group);
-            if (s != null && (time ? s.timeSeeded : s.weatherSeeded)) {
-                if (time) s.timeSeeded = false; else s.weatherSeeded = false;
-                data.setDirty();
-            }
-            return null;
-        }
-        State s = data.states.computeIfAbsent(group, g -> new State());
-        if (time ? !s.timeSeeded : !s.weatherSeeded) {
-            ServerLevelData ow = server.getWorldData().overworldData();
-            if (time) {
-                s.dayTime = ow.getDayTime();
-                s.timeSeeded = true;
-            } else {
-                s.clearWeatherTime = ow.getClearWeatherTime();
-                s.rainTime = ow.getRainTime();
-                s.thunderTime = ow.getThunderTime();
-                s.raining = ow.isRaining();
-                s.thundering = ow.isThundering();
-                s.weatherSeeded = true;
-            }
-            data.setDirty();
-        }
-        return s;
-    }
-
-    public static void markDirty() {
-        if (loaded != null) loaded.setDirty();
-    }
-
-    public static int tick() {
-        return server == null ? 0 : server.getTickCount();
+        lastGeneration = -1;
     }
 
     @Nullable
     private static GroupClock data() {
-        if (loaded != null) return loaded;
-        ServerLevel ow = server.overworld();
-        if (ow == null) return null; // still creating levels
-        loaded = ow.getDataStorage().computeIfAbsent(
-                new SavedData.Factory<>(GroupClock::new, GroupClock::load, null), FILE);
+        if (loaded == null && server != null) loaded = server.getDataStorage().computeIfAbsent(TYPE);
         return loaded;
     }
 
-    private static GroupClock load(CompoundTag tag, HolderLookup.Provider lookup) {
-        GroupClock c = new GroupClock();
-        CompoundTag groups = tag.getCompound("groups");
-        for (String g : groups.getAllKeys()) {
-            CompoundTag t = groups.getCompound(g);
-            State s = new State();
-            s.timeSeeded = t.getBoolean("timeSeeded");
-            s.weatherSeeded = t.getBoolean("weatherSeeded");
-            s.dayTime = t.getLong("dayTime");
-            s.clearWeatherTime = t.getInt("clearWeatherTime");
-            s.rainTime = t.getInt("rainTime");
-            s.thunderTime = t.getInt("thunderTime");
-            s.raining = t.getBoolean("raining");
-            s.thundering = t.getBoolean("thundering");
-            c.states.put(g, s);
-        }
-        return c;
+    // ── which levels are independent ────────────────────────────────────────
+
+    public static boolean independentGroup(String group, String rule) {
+        if (!Config.groupGameRulesEnabled()) return false;
+        if (group.equals(Config.groupForDim(Level.OVERWORLD))) return false;
+        // Every other group keeps its own clock / weather, so time and weather commands stay inside the group.
+        return true;
     }
 
-    @Override
-    public CompoundTag save(CompoundTag tag, HolderLookup.Provider lookup) {
-        CompoundTag groups = new CompoundTag();
-        states.forEach((g, s) -> {
-            if (!s.timeSeeded && !s.weatherSeeded) return;
-            CompoundTag t = new CompoundTag();
-            t.putBoolean("timeSeeded", s.timeSeeded);
-            t.putBoolean("weatherSeeded", s.weatherSeeded);
-            t.putLong("dayTime", s.dayTime);
-            t.putInt("clearWeatherTime", s.clearWeatherTime);
-            t.putInt("rainTime", s.rainTime);
-            t.putInt("thunderTime", s.thunderTime);
-            t.putBoolean("raining", s.raining);
-            t.putBoolean("thundering", s.thundering);
-            groups.put(g, t);
-        });
-        tag.put("groups", groups);
-        return tag;
+    /** Levels sharing a clock (or weather) get the same key: the group name, or "" for the server's own. */
+    public static String shareKey(ResourceKey<Level> dim, String rule) {
+        String g = Config.groupForDim(dim);
+        return independentGroup(g, rule) ? g : "";
+    }
+
+    /** The group's own clock manager for {@code dim}, or null if it uses the server's. */
+    @Nullable
+    public static ServerClockManager clocks(ResourceKey<Level> dim) {
+        GroupClock d = data();
+        if (d == null) return null;
+        String g = Config.groupForDim(dim);
+        if (!independentGroup(g, TIME_RULE)) {
+            if (d.clocks.remove(g) != null | d.pendingClocks.remove(g) != null) d.setDirty();
+            return null;
+        }
+        ServerClockManager m = d.clocks.get(g);
+        if (m == null) {
+            PackedClockStates packed = d.pendingClocks.remove(g);
+            if (packed == null) packed = server.clockManager().packState();
+            m = ServerClockManagerAccessor.dimswap$create(packed);
+            ((GroupClockOwner) m).dimswap$setGroup(g);
+            m.init(server);
+            d.clocks.put(g, m);
+            d.setDirty();
+        }
+        return m;
+    }
+
+    /** The group's own weather for {@code dim}, or null if it uses the server's. */
+    @Nullable
+    public static WeatherData weather(ResourceKey<Level> dim) {
+        GroupClock d = data();
+        if (d == null) return null;
+        String g = Config.groupForDim(dim);
+        if (!independentGroup(g, WEATHER_RULE)) {
+            if (d.weathers.remove(g) != null) d.setDirty();
+            return null;
+        }
+        WeatherData w = d.weathers.get(g);
+        if (w == null) {
+            WeatherData s = server.getWeatherData();
+            w = new WeatherData(s.getClearWeatherTime(), s.getRainTime(), s.getThunderTime(), s.isRaining(), s.isThundering());
+            d.weathers.put(g, w);
+            d.setDirty();
+        }
+        return w;
+    }
+
+    /** Several levels can share one group's weather; true only for the first of them each tick. */
+    public static boolean firstWeatherTick(ResourceKey<Level> dim) {
+        GroupClock d = data();
+        if (d == null) return true;
+        Integer prev = d.lastWeatherTick.put(Config.groupForDim(dim), server.getTickCount());
+        return prev == null || prev != server.getTickCount();
+    }
+
+    /** The rules of {@code group} (taken from one of its loaded levels). */
+    public static GameRules rulesOf(String group) {
+        for (ServerLevel l : server.getAllLevels()) {
+            if (Config.groupForDim(l.dimension()).equals(group)) return l.getGameRules();
+        }
+        return server.getGameRules();
+    }
+
+    // ── ticking and syncing ─────────────────────────────────────────────────
+
+    /** Advance every independent group's clocks; resync clients when the config changed. */
+    public static void tick() {
+        GroupClock d = data();
+        if (d == null) return;
+        for (Iterator<Map.Entry<String, ServerClockManager>> it = d.clocks.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<String, ServerClockManager> e = it.next();
+            if (!independentGroup(e.getKey(), TIME_RULE)) { it.remove(); continue; }
+            e.getValue().tick();
+        }
+        if (!d.clocks.isEmpty() || !d.weathers.isEmpty()) d.setDirty();
+        if (Config.generation() != lastGeneration) {
+            lastGeneration = Config.generation();
+            resyncAll();
+        }
+    }
+
+    /** Send every player the clock state of the level they are in. */
+    public static void resyncAll() {
+        if (server == null) return;
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            p.connection.send(p.level().clockManager().createFullSyncPacket());
+        }
+    }
+
+    /** Send {@code packet} only to players whose level shares {@code key} for {@code rule}. */
+    public static void sendTo(String key, String rule, Packet<?> packet) {
+        if (server == null) return;
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            if (key.equals(shareKey(p.level().dimension(), rule))) p.connection.send(packet);
+        }
     }
 }

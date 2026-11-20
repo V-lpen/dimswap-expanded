@@ -22,8 +22,8 @@ public final class StateStore {
     @Nullable
     public static PlayerState load(ServerPlayer player, String group) {
         CompoundTag root = root(player);
-        if (!root.contains(group, Tag.TAG_COMPOUND)) return null;
-        return PlayerState.fromNbt(root.getCompound(group));
+        if (!(root.get(group) instanceof CompoundTag)) return null;
+        return PlayerState.fromNbt(root.getCompoundOrEmpty(group));
     }
 
     public static void clear(ServerPlayer player, String group) {
@@ -32,16 +32,16 @@ public final class StateStore {
     }
 
     public static boolean has(ServerPlayer player, String group) {
-        return root(player).contains(group, Tag.TAG_COMPOUND);
+        return (root(player).get(group) instanceof CompoundTag);
     }
 
     private static CompoundTag root(ServerPlayer player) {
         CompoundTag data = PData.get(player);
-        if (!data.contains(ROOT_KEY, Tag.TAG_COMPOUND)) {
+        if (!(data.get(ROOT_KEY) instanceof CompoundTag)) {
             CompoundTag fresh = new CompoundTag();
             data.put(ROOT_KEY, fresh);
             return fresh;
         }
-        return data.getCompound(ROOT_KEY);
+        return data.getCompoundOrEmpty(ROOT_KEY);
     }
 }

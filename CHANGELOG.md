@@ -2,6 +2,8 @@
 
 ## 1.3.0 (multiloader)
 
+This branch (`mc-26.3`) targets Minecraft 26.3 on Fabric and NeoForge; `main` targets 1.21.1. Trinkets, Accessories and Curios slot saving is 1.21.1 only for now.
+
 ### Changed
 
 - **One repository for Fabric and NeoForge.** Shared code lives in `common/`; `fabric/` and
@@ -18,7 +20,7 @@
 
 ### Fixed
 
-- NeoForge: levels made with `/dimswap world create` now tick (the server's cached level list is refreshed).
+- NeoForge 1.21.1: levels made with `/dimswap world create` now tick (the server's cached level list is refreshed).
 
 ### Added
 

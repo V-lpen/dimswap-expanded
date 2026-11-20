@@ -9,6 +9,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.NameAndId;
 import net.minecraft.server.players.PlayerList;
 
 /**
@@ -53,11 +54,11 @@ public class OpZoneHandler {
     }
 
     private static void apply(ServerPlayer player, boolean defer) {
-        MinecraftServer server = player.getServer();
+        MinecraftServer server = player.level().getServer();
         if (server == null) return;
         if (!Config.hasOpGroups() && !isPermanentAdmin(player) && !readFlag(player)) return;
         if (defer) {
-            server.tell(new TickTask(server.getTickCount() + 1, () -> {
+            server.schedule(new TickTask(server.getTickCount() + 1, () -> {
                 if (!player.isRemoved()) reconcile(player, server);
             }));
         } else {
@@ -72,13 +73,13 @@ public class OpZoneHandler {
 
         boolean permAdmin = isPermanentAdmin(player);
         boolean inOpZone = Config.isOpGroup(group);
-        boolean isOp = list.isOp(profile);
+        boolean isOp = list.isOp(new NameAndId(profile));
 
         if (permAdmin) {
             // Permanent admins are always op and never carry our flag (never de-opped).
             if (!isOp) {
-                list.op(profile);
-                DimSwap.LOGGER.debug("DimSwap: opped permanent admin {}", profile.getName());
+                list.op(new NameAndId(profile));
+                DimSwap.LOGGER.debug("DimSwap: opped permanent admin {}", profile.name());
             }
             writeFlag(player, false);
             return;
@@ -86,28 +87,28 @@ public class OpZoneHandler {
 
         if (inOpZone) {
             if (!isOp) {
-                list.op(profile);
-                DimSwap.LOGGER.debug("DimSwap: opped {} entering op group '{}'", profile.getName(), group);
+                list.op(new NameAndId(profile));
+                DimSwap.LOGGER.debug("DimSwap: opped {} entering op group '{}'", profile.name(), group);
             }
             writeFlag(player, true);
         } else {
             // Outside an op zone: only revoke op that WE granted.
             if (readFlag(player) && isOp) {
-                list.deop(profile);
-                DimSwap.LOGGER.debug("DimSwap: de-opped {} leaving op zone (now in '{}')", profile.getName(), group);
+                list.deop(new NameAndId(profile));
+                DimSwap.LOGGER.debug("DimSwap: de-opped {} leaving op zone (now in '{}')", profile.name(), group);
             }
             writeFlag(player, false);
         }
     }
 
     private static boolean isPermanentAdmin(ServerPlayer player) {
-        return Config.isPermanentAdmin(player.getGameProfile().getName());
+        return Config.isPermanentAdmin(player.getGameProfile().name());
     }
 
     // ── DimSwap/OppedByDimSwap flag ──────────────────────────────────────────
 
     private static boolean readFlag(ServerPlayer player) {
-        return root(player).getBoolean(FLAG_KEY);
+        return root(player).getBooleanOr(FLAG_KEY, false);
     }
 
     private static void writeFlag(ServerPlayer player, boolean value) {
@@ -121,11 +122,11 @@ public class OpZoneHandler {
 
     private static CompoundTag root(ServerPlayer player) {
         CompoundTag data = PData.get(player);
-        if (!data.contains(ROOT_KEY, Tag.TAG_COMPOUND)) {
+        if (!(data.get(ROOT_KEY) instanceof CompoundTag)) {
             CompoundTag fresh = new CompoundTag();
             data.put(ROOT_KEY, fresh);
             return fresh;
         }
-        return data.getCompound(ROOT_KEY);
+        return data.getCompoundOrEmpty(ROOT_KEY);
     }
 }

@@ -1,10 +1,8 @@
 package me.badpa.dimswap.platform;
 
 import me.badpa.dimswap.compat.SlotCompat;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -22,12 +20,6 @@ public interface Platform {
 
     /** "fabric" or "neoforge". */
     String loaderName();
-
-    /** The compound DimSwap keeps its per-player data in (saved with the player). */
-    CompoundTag persistentData(ServerPlayer player);
-
-    /** Top-level key that compound is saved under in the player .dat. */
-    String persistentDataKey();
 
     /** Accessory-slot integrations available on this loader (inactive ones may be listed). */
     List<SlotCompat> slotCompats();

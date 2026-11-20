@@ -9,7 +9,7 @@ import com.google.gson.JsonParser;
 import me.badpa.dimswap.DimSwap;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 
 import java.io.IOException;
@@ -149,7 +149,7 @@ public final class Config {
                 List<ResourceKey<Level>> dims = new ArrayList<>();
                 if (entry.getValue().isJsonArray()) {
                     for (var dimElem : entry.getValue().getAsJsonArray()) {
-                        ResourceLocation rl = ResourceLocation.tryParse(dimElem.getAsString());
+                        Identifier rl = Identifier.tryParse(dimElem.getAsString());
                         if (rl != null) {
                             ResourceKey<Level> key = ResourceKey.create(Registries.DIMENSION, rl);
                             dims.add(key);
@@ -208,7 +208,7 @@ public final class Config {
                 String gm = a.has("gamemode") ? a.get("gamemode").getAsString() : null;
                 int permLevel = a.has("permissionLevel") ? a.get("permissionLevel").getAsInt() : 0;
                 if (name == null || dim == null) continue;
-                ResourceLocation rl = ResourceLocation.tryParse(dim);
+                Identifier rl = Identifier.tryParse(dim);
                 if (rl == null) continue;
                 newAliases.add(new Alias(name, type, ResourceKey.create(Registries.DIMENSION, rl), gm, permLevel, null));
             }
@@ -320,7 +320,7 @@ public final class Config {
     private static void putPortalDim(JsonObject o, String key, PortalKind kind,
                                      Map<PortalKind, ResourceKey<Level>> into) {
         if (o.has(key) && o.get(key).isJsonPrimitive()) {
-            ResourceLocation rl = ResourceLocation.tryParse(o.get(key).getAsString());
+            Identifier rl = Identifier.tryParse(o.get(key).getAsString());
             if (rl != null) into.put(kind, ResourceKey.create(Registries.DIMENSION, rl));
         }
     }
@@ -345,7 +345,7 @@ public final class Config {
         if (root.has(key) && root.get(key).isJsonArray()) {
             for (var elem : root.getAsJsonArray(key)) {
                 if (!elem.isJsonPrimitive()) continue;
-                ResourceLocation rl = ResourceLocation.tryParse(elem.getAsString());
+                Identifier rl = Identifier.tryParse(elem.getAsString());
                 if (rl != null) set.add(ResourceKey.create(Registries.DIMENSION, rl));
             }
         }
@@ -359,9 +359,9 @@ public final class Config {
     private static void applyDefaults() {
         groups = new LinkedHashMap<>();
         groups.put("default", List.of(
-                ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse("minecraft:overworld")),
-                ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse("minecraft:the_nether")),
-                ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse("minecraft:the_end"))
+                ResourceKey.create(Registries.DIMENSION, Identifier.parse("minecraft:overworld")),
+                ResourceKey.create(Registries.DIMENSION, Identifier.parse("minecraft:the_nether")),
+                ResourceKey.create(Registries.DIMENSION, Identifier.parse("minecraft:the_end"))
         ));
         dimensionToGroup = new HashMap<>();
         for (ResourceKey<Level> k : groups.get("default")) dimensionToGroup.put(k, "default");
@@ -446,7 +446,7 @@ public final class Config {
 
     /** Put {@code dim} into {@code group} (removing it from any other group first). */
     public static void assignDimToGroup(ResourceKey<Level> dim, String group) throws IOException {
-        String id = dim.location().toString();
+        String id = dim.identifier().toString();
         editFile(root -> {
             JsonObject groupsObj = child(root, "groups");
             for (var e : groupsObj.entrySet()) {
@@ -459,7 +459,7 @@ public final class Config {
 
     /** Remove {@code dim} from every group. */
     public static void unassignDim(ResourceKey<Level> dim) throws IOException {
-        String id = dim.location().toString();
+        String id = dim.identifier().toString();
         editFile(root -> {
             JsonObject groupsObj = child(root, "groups");
             for (var e : groupsObj.entrySet()) {

@@ -63,8 +63,8 @@ public class DimensionChangeHandler {
             }
 
             if (pendingRedirect.add(player.getUUID())) {
-                var srv = player.server;
-                srv.tell(new TickTask(srv.getTickCount() + 1, () -> {
+                var srv = player.level().getServer();
+                srv.schedule(new TickTask(srv.getTickCount() + 1, () -> {
                     pendingRedirect.remove(player.getUUID());
                     if (player.hasDisconnected()) return;
                     try {
@@ -101,7 +101,7 @@ public class DimensionChangeHandler {
             if (!returning) {
                 ReturnContext.write(player, ReturnContext.fromCurrent(player, fromGroup));
                 DimSwap.LOGGER.debug("DimSwap: recorded ReturnContext for {} → source group '{}' dim {}",
-                        player.getName().getString(), fromGroup, from.location());
+                        player.getName().getString(), fromGroup, from.identifier());
             }
         } catch (Throwable t) {
             DimSwap.LOGGER.error("DimSwap: failed to record ReturnContext for {}",
@@ -165,8 +165,8 @@ public class DimensionChangeHandler {
         // (handled in TabListHandler), so each broadcast picks up the player's
         // CURRENT group from the freshly-resolved level().dimension().
         refreshTabList(player);
-        var server = player.server;
-        server.tell(new net.minecraft.server.TickTask(server.getTickCount() + 2,
+        var server = player.level().getServer();
+        server.schedule(new net.minecraft.server.TickTask(server.getTickCount() + 2,
                 () -> refreshTabList(player)));
     }
 
@@ -175,7 +175,7 @@ public class DimensionChangeHandler {
             var packet = new ClientboundPlayerInfoUpdatePacket(
                     EnumSet.of(ClientboundPlayerInfoUpdatePacket.Action.UPDATE_DISPLAY_NAME),
                     List.of(player));
-            player.server.getPlayerList().broadcastAll(packet);
+            player.level().getServer().getPlayerList().broadcastAll(packet);
         } catch (Throwable t) {
             DimSwap.LOGGER.debug("DimSwap: tab-list refresh failed (non-fatal)", t);
         }
