@@ -186,30 +186,29 @@ public final class EditorServer {
             send(ex, 413, "application/json", "{\"error\":\"Config too large\"}");
             return;
         }
-        try {
-            aliasesChanged = !aliasesOf(Config.readRaw()).equals(aliasesOf(new String(body, StandardCharsets.UTF_8)));
-            Config.writeRaw(new String(body, StandardCharsets.UTF_8));
-        } catch (IllegalArgumentException e) {
-            JsonObject err = new JsonObject();
-            err.addProperty("error", e.getMessage());
-            send(ex, 400, "application/json", err.toString());
-            return;
-        }
-        // Reload on the server thread so nothing reads half-swapped config.
-        CompletableFuture<Void> done = new CompletableFuture<>();
+        String text = new String(body, StandardCharsets.UTF_8);
+        aliasesChanged = !aliasesOf(Config.readRaw()).equals(aliasesOf(text));
+        // Validate, write and reload on the server thread so nothing reads a half-swapped config.
+        CompletableFuture<String> done = new CompletableFuture<>();
         mc.execute(() -> {
             try {
+                Config.writeRaw(text);
                 Config.load();
-                DifficultySync.syncAll(mc);
-                if (Config.groupGameRulesEnabled()) {
-                    for (ServerPlayer p : mc.getPlayerList().getPlayers()) GroupGameRules.syncClientRules(p);
-                }
+                DimSwap.afterConfigChange(mc);
                 done.complete(null);
+            } catch (IllegalArgumentException e) {
+                done.complete(e.getMessage());
             } catch (Throwable t) {
                 done.completeExceptionally(t);
             }
         });
-        done.get(10, TimeUnit.SECONDS);
+        String error = done.get(10, TimeUnit.SECONDS);
+        if (error != null) {
+            JsonObject err = new JsonObject();
+            err.addProperty("error", error);
+            send(ex, 400, "application/json", err.toString());
+            return;
+        }
         DimSwap.LOGGER.info("DimSwap config saved from web editor ({})", ip);
         // Alias commands are registered at startup, so changes need a restart.
         send(ex, 200, "application/json", "{\"ok\":true,\"restartNeeded\":" + aliasesChanged + "}");

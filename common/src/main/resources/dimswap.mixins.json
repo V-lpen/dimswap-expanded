@@ -4,6 +4,7 @@
   "package": "me.badpa.dimswap.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "DelegateBorderListenerAccessor",
     "DerivedLevelDataMixin",
     "EntityAccessor",
     "GameRuleCommandMixin",
@@ -12,12 +13,15 @@
     "MinecraftServerAccessor",
     "MinecraftServerMixin",
     "PersistentEntitySectionManagerAccessor",
+    "PlayerAdvancementsMixin",
     "ServerLevelAccessor",
     "ServerLevelClockMixin",
     "ServerLevelDifficultyMixin",
     "ServerPlayerMixin",
     "TimeCommandMixin",
-    "WeatherCommandMixin"
+    "WeatherCommandMixin",
+    "WorldBorderAccessor",
+    "WorldBorderCommandMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }

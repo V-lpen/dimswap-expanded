@@ -22,12 +22,21 @@ public final class NeoForgePlatform implements Platform {
     private final ModContainer container;
     private final boolean curios = ModList.get().isLoaded("curios");
 
+    private final boolean accessories = ModList.get().isLoaded("accessories");
+
+    // Curios and Accessories each keep their own slots, so both are saved when both are installed.
     private final List<SlotCompat> slotCompats = List.of(new SlotCompat() {
         public String tagKey() { return "Curios"; }
         public boolean enabled(Config.SaveFlags f) { return curios && f.curios; }
         @Nullable public Tag save(ServerPlayer p) { return CuriosCompat.save(p); }
         public void load(ServerPlayer p, Tag t) { CuriosCompat.load(p, t); }
         public void clear(ServerPlayer p) { CuriosCompat.clear(p); }
+    }, new SlotCompat() {
+        public String tagKey() { return "Accessories"; }
+        public boolean enabled(Config.SaveFlags f) { return accessories && f.accessories; }
+        @Nullable public Tag save(ServerPlayer p) { return AccessoriesCompat.save(p); }
+        public void load(ServerPlayer p, Tag t) { AccessoriesCompat.load(p, t); }
+        public void clear(ServerPlayer p) { AccessoriesCompat.clear(p); }
     });
 
     NeoForgePlatform(ModContainer container) {

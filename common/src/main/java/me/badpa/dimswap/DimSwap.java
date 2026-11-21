@@ -10,6 +10,7 @@ import me.badpa.dimswap.events.DifficultySync;
 import me.badpa.dimswap.events.DimensionChangeHandler;
 import me.badpa.dimswap.events.OpZoneHandler;
 import me.badpa.dimswap.events.RespawnHandler;
+import me.badpa.dimswap.gamerules.GroupBorder;
 import me.badpa.dimswap.gamerules.GroupClock;
 import me.badpa.dimswap.gamerules.GroupGameRules;
 import me.badpa.dimswap.platform.Platform;
@@ -50,6 +51,7 @@ public final class DimSwap {
     public static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
         DimSwapCommands.register(dispatcher);
         ExtraCommands.register(dispatcher);
+        me.badpa.dimswap.debug.SelfTest.register(dispatcher);
     }
 
     public static void onPlayerChangedDimension(ServerPlayer player, ResourceKey<Level> from, ResourceKey<Level> to) {
@@ -63,6 +65,7 @@ public final class DimSwap {
     }
 
     public static void onPlayerJoin(ServerPlayer player) {
+        DimensionChangeHandler.reconcile(player);
         OpZoneHandler.onLogin(player);
         if (Config.hasGroupDifficulties()) DifficultySync.sync(player);
     }
@@ -75,8 +78,28 @@ public final class DimSwap {
         GroupClock.setServer(server);
     }
 
+    public static void onServerStarted(MinecraftServer server) {
+        GroupBorder.applyPresets(server);
+    }
+
+    /** Re-apply everything that depends on the config after it changed (reload, editor save, commands). */
+    public static void afterConfigChange(MinecraftServer server) {
+        DifficultySync.syncAll(server);
+        GroupBorder.applyPresets(server);
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            DimensionChangeHandler.reconcile(p);
+            if (Config.groupGameRulesEnabled()) GroupGameRules.syncClientRules(p);
+            OpZoneHandler.apply(p);
+        }
+        server.getPlayerList().getPlayers().forEach(p -> server.getCommands().sendCommands(p));
+    }
+
     public static void onServerStopping(MinecraftServer server) {
         EditorServer.close();
+    }
+
+    public static void onServerTick(MinecraftServer server) {
+        me.badpa.dimswap.debug.SelfTest.tick(server);
     }
 
     public static void onServerStopped(MinecraftServer server) {

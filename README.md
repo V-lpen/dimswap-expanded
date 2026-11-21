@@ -23,6 +23,9 @@ DimSwap saves the player's full state right before a cross-group dimension chang
 - **Create worlds by command** — `/dimswap world create <name> <group> [flat|normal]` makes a new dimension instantly, no datapack, and puts it in a group
 - **Per-group gamerules** (opt-in) — e.g. `keepInventory` on only in Creative, `doMobSpawning` off only in a build world
 - **Carry On** (optional dep): the block/entity a player is holding is group-scoped too, so you can't carry a chest of loot from Survival into Creative and back to duplicate it
+- **Advancement lock** — nothing can be earned while a player is in a non-overworld group (on by default), so a creative world cannot feed progress or recipes into survival
+- **Per-group world border** — each group has its own border, shared by its dimensions, with an optional preset
+- **LuckPerms** (optional) — every command has a `dimswap.*` node; unset nodes fall back to the normal op levels
 - **Configurable**: which fields to swap, how dimensions are grouped, what commands to expose
 - **Atomic & defensive**: failed save/restore wipes state defensively to prevent leaks; per-player NBT keeps snapshots scoped
 - **Custom aliases**: define `/creative` and `/survival` (or any name) as one-shot teleport-and-swap commands
@@ -258,6 +261,41 @@ Details:
 - Unknown rules or bad values in the config are logged once and ignored. Rules added by other mods are supported.
 - Works server-side only; no client mod needed.
 
+## Advancement lock
+
+While a player stands in a **locked** group, no advancement criterion can be awarded to them, by gameplay or by `/advancement grant`. That also stops the recipes advancements unlock. Every group except the overworld's own group is locked unless you say otherwise:
+
+```
+/dimswap advancements <group>                query
+/dimswap advancements <group> lock|allow     set
+/dimswap advancements <group> reset          back to the default
+```
+
+or `"advancementLock": {"creative": true, "minigames": false}` in the config. Existing progress is untouched.
+
+## World border
+
+Each group has its own border, shared by all of its dimensions. Vanilla makes every dimension follow the overworld's border; DimSwap lets only the overworld's group do that. `/worldborder` acts on the level you run it in and the rest of its group follows. Presets are applied at startup and on reload:
+
+```
+/dimswap border <group>                 show
+/dimswap border <group> set <size>      preset (blocks)
+/dimswap border <group> reset           remove the preset
+```
+
+or `"groupBorders": {"creative": {"size": 1000, "centerX": 0, "centerZ": 0}}` (`damagePerBlock` and `warningBlocks` are optional).
+
+## Permissions (LuckPerms)
+
+With [LuckPerms](https://luckperms.net/) installed, each command checks a node first: `dimswap.command.<go|reload|status|reset|clone|import|world|gamemode|difficulty|gamerule|advancements|border|editor>` and `dimswap.alias.<alias name>`. A node that is explicitly `true` or `false` for the player wins. If it is not set, or LuckPerms is not installed, the usual op level decides (the table below), so installing it never locks anyone out. Console and command blocks always use op levels.
+
+## Safety checks
+
+- A bad `dimswap.json` (also from the web editor) is rejected or ignored instead of resetting every group to `default`: `/dimswap reload` keeps the previous settings and logs the error, the editor refuses to save it.
+- DimSwap remembers which group a player's live inventory belongs to. If they log in somewhere vanilla moved them (their dimension was deleted) or you move their dimension to another group, their old group's items are saved and the right group's are loaded instead of leaking across.
+- Group names are limited to `A-Z a-z 0-9 _ . -`; a few names that collide with keys in the player data are reserved.
+- The item on the cursor and in the crafting grid is saved with the group you leave.
+
 ## Commands
 
 | Command | Permission | Description |
@@ -268,6 +306,8 @@ Details:
 | `/dimswap reset <player> <group>` | op (2) | Wipe a player's snapshot for a group |
 | `/dimswap clone <source> <target>` | op (4) | Copy `source`'s world files onto `target`, **mirror every player's source-group state into the target group**, then restart. Only allowed when the two dimensions are in **different** groups; also refuses blacklisted source/target dimensions. |
 | `/dimswap import <dim>` | op (4) | After manually dropping a custom map into a copy dimension's folder, clear every player's saved state for that dimension's group (snapshot, per-group spawn, matching ReturnContext) — online and offline — so everyone enters the new map clean, then restart. |
+| `/dimswap advancements <group> [lock\|allow\|reset]` | op (2) | Lock or allow advancements in a group |
+| `/dimswap border <group> [set <size>\|reset]` | op (2) | Show, preset or clear a group's world border |
 | `/<alias>` | configurable | Run a configured alias (e.g. `/creative`, `/survival`) |
 
 ## Caveats and known limitations

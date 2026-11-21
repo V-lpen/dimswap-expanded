@@ -11,6 +11,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 
 @Mod(DimSwap.MODID)
@@ -50,6 +51,16 @@ public final class DimSwapNeoForge {
     @SubscribeEvent
     public void onServerStarting(ServerStartingEvent event) {
         DimSwap.onServerStarting(event.getServer());
+    }
+
+    @SubscribeEvent
+    public void onServerStarted(net.neoforged.neoforge.event.server.ServerStartedEvent event) {
+        DimSwap.onServerStarted(event.getServer());
+    }
+
+    @SubscribeEvent
+    public void onServerTick(ServerTickEvent.Pre event) {
+        DimSwap.onServerTick(event.getServer());
     }
 
     @SubscribeEvent
