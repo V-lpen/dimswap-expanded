@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.4.0
+
+### Added
+
+- **Advancement lock per group** (`advancementLock`, `/dimswap advancements`). On by default for every
+  group except the overworld's own. No criterion can be awarded there, so no advancements or recipes
+  leak into survival.
+- **Per-group world border** (`groupBorders`, `/dimswap border`). Dimensions of one group share a
+  border; `/worldborder` acts on the level you run it in. 26.x already gives every dimension its own border; the group now shares one.
+- **LuckPerms support**: `dimswap.command.*` and `dimswap.alias.*` nodes. Unset nodes (and servers
+  without LuckPerms) use the old op levels.
+- Web editor: advancement lock and world border per group, permission nodes, gamerule/time/weather notes.
+- NeoForge: Curios slots are saved per group on 26.3 (Curios 17 has a 26.3 build; Trinkets and Accessories do not yet).
+- Developer self-test (`-Ddimswap.selftest=true`, then `/dimswap selftest`): spawns a headless bot and
+  checks swaps, the advancement lock, reconcile, borders, permissions and config safety (36 checks).
+
+### Fixed
+
+- A broken `dimswap.json` no longer resets every group to `default` on reload; the previous settings
+  are kept. The web editor validates before saving.
+- Players whose live state belongs to another group than the one they are standing in (login in a
+  deleted dimension, dimension moved to another group in the config) are swapped instead of leaking.
+- Cursor and crafting-grid items are saved with the group being left.
+- Group names that collide with player-data keys are rejected; commands refuse unknown groups instead of
+  silently creating one.
+
 ## 1.3.0 (multiloader)
 
 This branch (`mc-26.3`) targets Minecraft 26.3 on Fabric and NeoForge; `main` targets 1.21.1. Trinkets, Accessories and Curios slot saving is 1.21.1 only for now.
