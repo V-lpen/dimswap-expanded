@@ -64,9 +64,9 @@ public final class WorldCommands {
                 .then(Commands.literal("world")
                         .requires(src -> Perms.check(src, "dimswap.command.world", 4))
                         .then(Commands.literal("unload").then(Commands.argument("name", StringArgumentType.word()).suggests(CREATED)
-                                .executes(c -> worldTask(c, "unload"))))
+                                .executes(c -> worldTask(c, false))))
                         .then(Commands.literal("load").then(Commands.argument("name", StringArgumentType.word()).suggests(CREATED)
-                                .executes(c -> worldTask(c, "load"))))
+                                .executes(c -> worldTask(c, true))))
                         .then(Commands.literal("import")
                                 .then(Commands.argument("name", StringArgumentType.word())
                                         .then(Commands.argument("group", StringArgumentType.word()).suggests(GROUPS)
@@ -185,20 +185,34 @@ public final class WorldCommands {
         return false;
     }
 
+    @FunctionalInterface
+    private interface ConfigWrite { void run() throws IOException; }
+
+    /** Run a config-file edit; on failure tell the sender and return false. */
+    private static boolean writeConfig(CommandContext<CommandSourceStack> c, ConfigWrite w) {
+        try {
+            w.run();
+            return true;
+        } catch (IOException e) {
+            fail(c, "Failed to write config/dimswap.json: " + e.getMessage());
+            return false;
+        }
+    }
+
     // ── worlds ───────────────────────────────────────────────────────────────
 
-    private static int worldTask(CommandContext<CommandSourceStack> c, String what) {
+    private static int worldTask(CommandContext<CommandSourceStack> c, boolean load) {
         String name = StringArgumentType.getString(c, "name");
         MinecraftServer server = c.getSource().getServer();
         server.tell(new TickTask(server.getTickCount(), () -> {
-            String err = what.equals("load") ? DimSwapWorlds.load(server, name) : DimSwapWorlds.unload(server, name);
+            String err = load ? DimSwapWorlds.load(server, name) : DimSwapWorlds.unload(server, name);
             if (err != null) {
                 fail(c, err);
                 return;
             }
-            if (what.equals("load")) me.badpa.dimswap.gamerules.GroupBorder.applyPresets(server);
-            ok(c, (what.equals("load") ? "Loaded " : "Unloaded ") + DimSwapWorlds.keyFor(name).location()
-                    + (what.equals("unload") ? ". It stays unloaded after restarts until /dimswap world load " + name + "." : "."));
+            if (load) me.badpa.dimswap.gamerules.GroupBorder.applyPresets(server);
+            ok(c, (load ? "Loaded " : "Unloaded ") + DimSwapWorlds.keyFor(name).location()
+                    + (!load ? ". It stays unloaded after restarts until /dimswap world load " + name + "." : "."));
         }));
         return 1;
     }
@@ -391,11 +405,7 @@ public final class WorldCommands {
     private static int pvpSet(CommandContext<CommandSourceStack> c, Boolean value) {
         String group = StringArgumentType.getString(c, "group");
         if (!knownGroup(c, group)) return 0;
-        try {
-            Config.setGroupValue("groupPvp", group, value == null ? null : new JsonPrimitive(value));
-        } catch (IOException e) {
-            return fail(c, "Failed to write config/dimswap.json: " + e.getMessage());
-        }
+        if (!writeConfig(c, () -> Config.setGroupValue("groupPvp", group, value == null ? null : new JsonPrimitive(value)))) return 0;
         ok(c, "PvP in group '" + group + "' " + (value == null ? "follows the server setting again." : value ? "is on." : "is off."));
         return 1;
     }
@@ -432,16 +442,7 @@ public final class WorldCommands {
     private static int accessEdit(CommandContext<CommandSourceStack> c, java.util.function.Consumer<JsonObject> edit) {
         String group = StringArgumentType.getString(c, "group");
         if (!knownGroup(c, group)) return 0;
-        try {
-            Config.editFile(root -> {
-                if (!root.has("groupAccess") || !root.get("groupAccess").isJsonObject()) root.add("groupAccess", new JsonObject());
-                JsonObject all = root.getAsJsonObject("groupAccess");
-                if (!all.has(group) || !all.get(group).isJsonObject()) all.add(group, new JsonObject());
-                edit.accept(all.getAsJsonObject(group));
-            });
-        } catch (IOException e) {
-            return fail(c, "Failed to write config/dimswap.json: " + e.getMessage());
-        }
+        if (!writeConfig(c, () -> Config.editFile(root -> edit.accept(Config.child(Config.child(root, "groupAccess"), group))))) return 0;
         GroupExtras.Access a = GroupExtras.access(group);
         ok(c, "Access to group '" + group + "': " + (a == null || !a.restricted() ? "open to everyone" : describe(a)) + ".");
         return 1;
@@ -449,11 +450,8 @@ public final class WorldCommands {
 
     private static int accessReset(CommandContext<CommandSourceStack> c) {
         String group = StringArgumentType.getString(c, "group");
-        try {
-            Config.setGroupValue("groupAccess", group, null);
-        } catch (IOException e) {
-            return fail(c, "Failed to write config/dimswap.json: " + e.getMessage());
-        }
+        if (!knownGroup(c, group)) return 0;
+        if (!writeConfig(c, () -> Config.setGroupValue("groupAccess", group, null))) return 0;
         ok(c, "Group '" + group + "' is open to everyone again.");
         return 1;
     }
@@ -473,11 +471,7 @@ public final class WorldCommands {
     private static int displaySet(CommandContext<CommandSourceStack> c, String name) {
         String group = StringArgumentType.getString(c, "group");
         if (!knownGroup(c, group)) return 0;
-        try {
-            Config.setGroupValue("displayNames", group, name == null ? null : new JsonPrimitive(name));
-        } catch (IOException e) {
-            return fail(c, "Failed to write config/dimswap.json: " + e.getMessage());
-        }
+        if (!writeConfig(c, () -> Config.setGroupValue("displayNames", group, name == null ? null : new JsonPrimitive(name)))) return 0;
         DimSwap.afterConfigChange(c.getSource().getServer()); // refresh tab names
         MinecraftServer server = c.getSource().getServer();
         server.getPlayerList().broadcastAll(new net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket(

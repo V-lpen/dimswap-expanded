@@ -8,6 +8,10 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
+
 /**
  * Group display names ({@code displayNames} in the config): {@code &}-colour-coded labels shown
  * in chat, the tab list, {@code /dimswap who|world info} and the "entering" message.
@@ -15,8 +19,17 @@ import org.jetbrains.annotations.Nullable;
 public final class DisplayNames {
     private DisplayNames() {}
 
-    /** Parse {@code &a&lText} style codes into a component. */
+    private static final Pattern CODES = Pattern.compile("(?i)[&§][0-9a-fk-or]");
+    /** Parsed display names by raw string: getDisplayName runs for every chat line. */
+    private static final Map<String, MutableComponent> parsed = new ConcurrentHashMap<>();
+
+    /** Parse {@code &a&lText} style codes into a component (a fresh copy, safe to append to). */
     public static MutableComponent parse(String s) {
+        if (parsed.size() > 256) parsed.clear();
+        return parsed.computeIfAbsent(s, DisplayNames::parseRaw).copy();
+    }
+
+    private static MutableComponent parseRaw(String s) {
         MutableComponent out = Component.empty();
         Style style = Style.EMPTY;
         StringBuilder buf = new StringBuilder();
@@ -43,7 +56,7 @@ public final class DisplayNames {
 
     /** Remove colour codes. */
     public static String strip(String s) {
-        return s.replaceAll("(?i)[&§][0-9a-fk-or]", "");
+        return CODES.matcher(s).replaceAll("");
     }
 
     /** The configured display name of a group, or null when it has none. */

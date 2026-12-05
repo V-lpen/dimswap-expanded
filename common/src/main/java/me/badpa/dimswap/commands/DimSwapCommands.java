@@ -350,7 +350,7 @@ public class DimSwapCommands {
         // Move any players out of target dim before overwriting
         for (ServerPlayer p : new ArrayList<>(target.players())) {
             var spawn = source.getSharedSpawnPos();
-            managedChangeDimension(p, new DimensionTransition(
+            me.badpa.dimswap.events.Teleports.forcedChange(p, new DimensionTransition(
                     source,
                     new Vec3(spawn.getX() + 0.5, spawn.getY() + 0.1, spawn.getZ() + 0.5),
                     Vec3.ZERO, p.getYRot(), p.getXRot(),
@@ -594,15 +594,6 @@ public class DimSwapCommands {
         // overworld-clone style setups).
         Vec3 pos = new Vec3(p.getX(), p.getY(), p.getZ());
         return teleportTo(p, target, pos, p.getYRot(), p.getXRot(), gamemode);
-    }
-
-    /** True while DimSwap is the one moving this player across dimensions. */
-    public static boolean isManagedTeleport(ServerPlayer p) {
-        return me.badpa.dimswap.events.Teleports.isManaged(p);
-    }
-
-    private static void managedChangeDimension(ServerPlayer p, DimensionTransition transition) {
-        me.badpa.dimswap.events.Teleports.forcedChange(p, transition);
     }
 
     /**

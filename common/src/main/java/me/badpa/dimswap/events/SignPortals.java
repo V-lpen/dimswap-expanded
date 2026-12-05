@@ -82,6 +82,7 @@ public final class SignPortals {
         long now = System.currentTimeMillis();
         Long last = cooldown.get(p.getUUID());
         if (last != null && now - last < 1000) return true;
+        cooldown.values().removeIf(t -> now - t >= 1000);
         cooldown.put(p.getUUID(), now);
         if (!Perms.check(p.createCommandSourceStack(), "dimswap.sign.use", 0)) {
             p.sendSystemMessage(Component.literal("You may not use DimSwap signs.").withStyle(ChatFormatting.RED));

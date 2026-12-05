@@ -48,8 +48,8 @@ public final class AttributeSnapshot {
         clampHealth(p);
     }
 
+    /** Apply a snapshot; the caller has already {@link #reset} the player (PlayerState.wipe). */
     public static void load(ServerPlayer p, Tag saved) {
-        reset(p);
         if (saved instanceof ListTag list) p.getAttributes().load(list);
         clampHealth(p);
     }

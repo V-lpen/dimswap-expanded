@@ -33,6 +33,8 @@ public final class Confirm {
     public static int require(CommandContext<CommandSourceStack> ctx, String what,
                               ToIntFunction<CommandContext<CommandSourceStack>> action) {
         if (!GroupExtras.requireConfirm()) return action.applyAsInt(ctx);
+        long now = System.currentTimeMillis();
+        pending.values().removeIf(x -> x.expires() < now);
         pending.put(key(ctx.getSource()), new Pending(what, ctx, action, System.currentTimeMillis() + TIMEOUT_MS));
         ctx.getSource().sendSuccess(() -> Component.literal("This will " + what + ". ").withStyle(ChatFormatting.YELLOW)
                 .append(Component.literal("[Confirm]").withStyle(s -> s.withColor(ChatFormatting.RED).withBold(true)
