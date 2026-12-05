@@ -52,7 +52,7 @@ public class DimensionChangeHandler {
         // the player's current group configures a same-group nether/end (groupPortals),
         // we redirect them there instead; otherwise the portal simply does nothing.
         boolean viaPortal = ((EntityAccessor) player).dimswap$getPortalProcess() != null;
-        if (viaPortal && !DimSwapCommands.isManagedTeleport(player)) {
+        if (viaPortal && !Teleports.isManaged(player)) {
             Config.PortalKind kind = to.equals(Level.NETHER) ? Config.PortalKind.NETHER
                     : to.equals(Level.END) ? Config.PortalKind.END : null;
             ResourceKey<Level> dest = kind == null ? null : Config.portalDest(fromGroup, kind);
@@ -77,6 +77,20 @@ public class DimensionChangeHandler {
             }
             return false;
         }
+
+        // Group access rules (groupAccess): permission, whitelist, player limit.
+        if (!Teleports.isForced(player)) {
+            String why = Teleports.denyReason(player, toGroup);
+            if (why != null) {
+                player.sendSystemMessage(net.minecraft.network.chat.Component.literal(why)
+                        .withStyle(net.minecraft.ChatFormatting.RED));
+                return false;
+            }
+        }
+
+        // Anyone editing this player's inventories (DimSwap or InvView) must finish first,
+        // or their edits would land in the wrong group.
+        me.badpa.dimswap.inv.InvEditor.closeViewersOf(player);
 
         try {
             // Hand the cursor stack and crafting-grid items back to the inventory first, so
@@ -141,6 +155,11 @@ public class DimensionChangeHandler {
         // (handled in TabListHandler), so each broadcast picks up the player's
         // CURRENT group from the freshly-resolved level().dimension().
         refreshTabList(player);
+        var entering = DisplayNames.of(toGroup);
+        if (entering != null) {
+            player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket(
+                    net.minecraft.network.chat.Component.literal("Entering ").withStyle(net.minecraft.ChatFormatting.GRAY).append(entering)));
+        }
         var server = player.server;
         server.tell(new net.minecraft.server.TickTask(server.getTickCount() + 2,
                 () -> refreshTabList(player)));

@@ -51,6 +51,7 @@ public final class DimSwap {
     public static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
         DimSwapCommands.register(dispatcher);
         ExtraCommands.register(dispatcher);
+        me.badpa.dimswap.commands.WorldCommands.register(dispatcher);
         me.badpa.dimswap.debug.SelfTest.register(dispatcher);
     }
 
@@ -65,8 +66,10 @@ public final class DimSwap {
     }
 
     public static void onPlayerJoin(ServerPlayer player) {
+        me.badpa.dimswap.inv.InvEditor.onLogin(player);
         DimensionChangeHandler.reconcile(player);
         OpZoneHandler.onLogin(player);
+        me.badpa.dimswap.events.Teleports.enforceOnLogin(player);
         if (Config.hasGroupDifficulties()) DifficultySync.sync(player);
     }
 
@@ -76,6 +79,7 @@ public final class DimSwap {
 
     public static void onServerStarting(MinecraftServer server) {
         GroupClock.setServer(server);
+        me.badpa.dimswap.data.WorldPoints.load(server);
     }
 
     public static void onServerStarted(MinecraftServer server) {
