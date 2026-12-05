@@ -448,6 +448,36 @@ public final class SelfTest {
         check("W13 room left: entry allowed", bot.level() == lvlA);
         cfg(r -> r.remove("groupAccess"));
 
+        // ── per-group time and weather ───────────────────────────────────────
+        {
+            var src = server.createCommandSourceStack().withSuppressedOutput();
+            long overTime = over.getDayTime();
+            boolean overRain = over.getLevelData().isRaining();
+            server.getCommands().performPrefixedCommand(src.withLevel(lvlA), "time set 6000");
+            check("clock: /time in a group sets that group", lvlA.getDayTime() == 6000);
+            check("clock: same group follows", lvlB.getDayTime() == 6000);
+            check("clock: overworld untouched", over.getDayTime() == overTime);
+            server.getCommands().performPrefixedCommand(src.withLevel(lvlA), overRain ? "weather clear" : "weather rain");
+            check("weather: /weather in a group sets that group", lvlA.getLevelData().isRaining() != overRain);
+            check("weather: same group follows", lvlB.getLevelData().isRaining() != overRain);
+            check("weather: overworld untouched", over.getLevelData().isRaining() == overRain);
+            server.getCommands().performPrefixedCommand(src.withLevel(over), "time set 1234");
+            check("clock: /time in overworld leaves the group alone", lvlA.getDayTime() == 6000 && over.getDayTime() == 1234);
+            check("clock: overworld group has no separate clock", me.badpa.dimswap.gamerules.GroupClock.time(over.dimension()) == null);
+            cfg(r -> r.add("groupGameRules", obj("{\"enabled\":true,\"rules\":{\"selftest\":{\"doDaylightCycle\":\"false\",\"doWeatherCycle\":\"false\"}}}")));
+            check("rules: daylight off in group only", !lvlA.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DAYLIGHT)
+                    && over.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DAYLIGHT));
+            check("rules: weather cycle off in group only", !lvlA.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_WEATHER_CYCLE)
+                    && over.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_WEATHER_CYCLE));
+            cfg(r -> r.remove("groupGameRules"));
+            cfg(r -> r.add("groupGameRules", obj("{\"enabled\":false}")));
+            check("clock: per-group off shares the overworld clock", lvlA.getDayTime() == over.getDayTime());
+            cfg(r -> r.remove("groupGameRules"));
+            check("clock: back on reseeds from the overworld", lvlA.getDayTime() == over.getDayTime());
+            server.getCommands().performPrefixedCommand(src.withLevel(over), "time set " + overTime);
+            server.getCommands().performPrefixedCommand(src.withLevel(over), overRain ? "weather rain" : "weather clear");
+        }
+
         // ── W9 pvp ───────────────────────────────────────────────────────────
         cfg(r -> r.add("groupPvp", obj("{\"selftest\":false}")));
         check("W9 pvp off in group", !bot.canHarmPlayer(bot));
