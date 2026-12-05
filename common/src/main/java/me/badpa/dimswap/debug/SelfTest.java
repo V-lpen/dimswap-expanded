@@ -171,8 +171,11 @@ public final class SelfTest {
                 return t != null && t.toString().contains("relics:hunting_belt");
             };
             check("Relics: belt equipped in Curios slot", hasBelt.getAsBoolean());
+            sc.settle(bot); // as if Curios had ticked (and synced the client) with the belt on
             go(bot, lvlA);
             check("Relics: belt not carried into another group", !hasBelt.getAsBoolean());
+            // Curios must still see the belt leave, so its next tick runs unequip and resyncs the client
+            check("Curios: removed curio is pending a resync after the swap", sc.pendingChanges(bot) > 0);
             go(bot, over);
             check("Relics: belt back in its own group", hasBelt.getAsBoolean());
             sc.clear(bot);
