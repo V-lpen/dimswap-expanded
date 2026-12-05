@@ -7,6 +7,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.LevelStorageSource;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
+import org.spongepowered.asm.mixin.gen.Invoker;
 
 import java.util.Map;
 import java.util.concurrent.Executor;
@@ -21,4 +22,8 @@ public interface MinecraftServerAccessor {
 
     @Accessor("storageSource")
     LevelStorageSource.LevelStorageAccess dimswap$getStorageSource();
+
+    /** Run one queued server task; false when the queue is empty. */
+    @Invoker("pollTask")
+    boolean dimswap$pollTask();
 }

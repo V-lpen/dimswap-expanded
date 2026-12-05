@@ -254,6 +254,9 @@ public final class DimSwapWorlds {
             me.badpa.dimswap.events.Teleports.evacuate(p, server);
             p.sendSystemMessage(Component.literal("[DimSwap] " + why + " — moved you to the overworld."));
         }
+        // Block changes queue work for this level (e.g. POI updates after a portal or bed was placed).
+        // Run it now: once the level's storage is closed such a task would wait on it forever.
+        for (int i = 0; i < 100_000 && ((MinecraftServerAccessor) server).dimswap$pollTask(); i++) { }
         me.badpa.dimswap.platform.Platform.get().fireLevelUnload(server, level);
         try {
             level.save(null, true, false);
