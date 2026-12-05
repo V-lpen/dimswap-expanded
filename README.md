@@ -101,12 +101,24 @@ so portals keep working *within* the group:
 ```
 
 When a group (or a given portal kind) has no mapping, that cross-group portal simply does
-nothing. The player keeps their current coordinates on redirect, so lay the destination
-out to match. Applies on `/dimswap reload`; defaults to empty.
+nothing. Applies on `/dimswap reload`; defaults to empty.
 
-> **Note:** a portal *inside* the mapped nether/end copy won't automatically send the
-> player back to the group's overworld (only the real `minecraft:the_nether`/`the_end`
-> have that return behaviour) — use an alias/command to return.
+Mapped portals behave like vanilla ones, inside the group (also for mobs and items):
+
+- **Nether**: a portal in the group's overworld leads to its nether copy with coordinates
+  divided by `netherScale` (default `8`), and a portal in the nether copy leads back to the
+  group's overworld, multiplied. Vanilla finds or builds the exit portal.
+- **End**: an end portal leads to the end copy's obsidian platform; the exit portal in the
+  end copy (after the dragon) leads back to the player's spawn in the group.
+- The group's "overworld" is `overworld` if you set it, else its first dimension that isn't
+  the nether/end copy. It is also the group's spawn dimension.
+
+```json
+"groupPortals": {
+  "creative": { "nether": "dimswap:c_nether", "end": "dimswap:c_end",
+                "overworld": "dimswap:creative", "netherScale": 8 }
+}
+```
 
 ### `save`
 
@@ -225,16 +237,100 @@ hole:
 ## Created worlds
 
 ```
-/dimswap world create <name> <group> [flat|normal]   (op 4)
+/dimswap world create <name> <group> [flat|normal|void]   (op 4)
+/dimswap world import <name> <group> <flat|normal|void> <folder>
 /dimswap world delete <name>
+/dimswap world unload <name>
+/dimswap world load <name>
 /dimswap world list
+/dimswap world info [dim]
 ```
 
-- `flat` (default) is vanilla's classic superflat; `normal` uses the overworld's generator and seed (a fresh copy of the overworld's terrain).
+- `flat` (default) is vanilla's classic superflat; `normal` uses the overworld's generator and seed (a fresh copy of the overworld's terrain); `void` is empty.
+- `import` turns an existing world folder (a downloaded map, a backup; the folder with `level.dat` and `region/`, path relative to the server folder) into a new world: its overworld region, entity and POI files are copied, the type is the generator for chunks the map doesn't have (`void` for most maps), and the map's spawn becomes the world's spawn. No restart needed.
+- `unload` saves the world and takes it off the server (players inside go to the overworld spawn). It stays unloaded across restarts until `load`.
+- `info` shows the group, who made it, players, loaded chunks, entities, spawn, border, difficulty, PvP, access and time.
 - The world is `dimswap:<name>`, saved in `dimensions/dimswap/<name>` like any datapack dimension, and added to `<group>` in `config/dimswap.json`.
 - The list lives in `<world>/dimswap_worlds.json`; the worlds are re-created on every start before players load, so logging out inside one is safe.
 - Time and weather follow the overworld, like every vanilla non-overworld dimension.
 - `delete` moves players inside to the overworld spawn, unloads the world and deletes its folder. This cannot be undone.
+
+## Spawns and anchors
+
+```
+/dimswap spawn                       go to this dimension's spawn (else the group's)   everyone
+/dimswap setspawn                    set this dimension's spawn where you stand          op 2
+/dimswap setspawn reset [dim]        back to the world spawn
+/dimswap anchor set <name> [public]  remember this spot                                  op 2
+/dimswap anchor go <name>            go there (public anchors: everyone; others need dimswap.anchor.<name> or op 2)
+/dimswap anchor public <name> true|false
+/dimswap anchor delete <name>
+/dimswap anchor list
+```
+
+- A group's spawn is the spawn of its home dimension (see `groupPortals.overworld`). It is where a player lands on a first visit through a group alias, and where they respawn in that group without a bed.
+- Setting the overworld's spawn also moves vanilla's world spawn.
+- With `"spawnCommand": true`, plain `/spawn` and `/setspawn` exist too (off by default so they don't clash with other mods).
+- An alias can target an anchor: `{"name": "hub", "anchor": "hub"}`.
+- Stored with the world in `dimswap_points.json`.
+
+## Sign portals
+
+Write `[DimSwap]` on the first line of a sign and a target on the second:
+
+| Second line | Goes to |
+|---|---|
+| `anchor:<name>` or `<name>` | an anchor |
+| `group:<group>` or `<group>` | where the player last was in that group (else its spawn) |
+| `spawn` | the spawn of the group the player is in |
+| `spawn:<dimension>` | that dimension's spawn |
+
+Creating one needs `dimswap.sign.create` (op 2); the sign turns blue and is waxed. Clicking it needs `dimswap.sign.use` (everyone by default). Group access rules still apply. `"signs": false` turns them off.
+
+## PvP, access and display names per group
+
+```
+/dimswap pvp <group> [on|off|reset]
+/dimswap access <group>                                  show
+/dimswap access <group> permission on|off|<op level>     need dimswap.access.<group> (or that op level)
+/dimswap access <group> maxplayers <n>                   0 = no limit
+/dimswap access <group> whitelist add|remove <player>
+/dimswap access <group> message <text>
+/dimswap access <group> reset
+/dimswap displayname <group> <name>|reset                e.g. &bCreative
+/dimswap who                                             players by group
+```
+
+- **PvP**: the group of the player being hit decides; groups without a setting use `pvp` from `server.properties`. (On 26.3 PvP is also the `pvp` gamerule, which DimSwap already keeps per group; `groupPvp` wins when both are set.)
+- **Access** is checked on every way into a group: aliases, `/dimswap go`, `/tp`, signs, portals. Refused players stay where they are. A player who logs in inside a group they may no longer enter is moved to the overworld group's spawn. `dimswap.access.bypass` (or op 4) always gets in.
+- **Display names** (with `&` colour codes) show before the player's name in chat (`"chatPrefix": false` to turn off), in the tab list, as an "Entering …" message and in `/dimswap who`.
+
+```json
+"groupPvp": { "creative": false },
+"groupAccess": { "event": { "permission": true, "permissionLevel": 2, "maxPlayers": 20,
+                            "whitelist": ["Steve"], "denyMessage": "The event hasn't started." } },
+"displayNames": { "creative": "&bCreative" }
+```
+
+## Inventory editor
+
+```
+/dimswap inv <player> <group> [inventory|enderchest]      op 2
+```
+
+Opens any group's inventory or ender chest of a player, online or offline, in a chest window you can edit; changes are saved when you close it. The bottom row holds armour (feet → head) and the offhand.
+
+- The group the player's live inventory belongs to is edited live. With [InvView](https://github.com/RazorPlay01/InvView-Forge-NeoForge) installed, that case opens InvView's own `/view inv|echest` instead.
+- Before a player changes group, every window open on their inventories (DimSwap's or InvView's) is closed and saved, so an edit can never land in the wrong group.
+- If an offline player logs in while you are editing their file, the window closes without saving (open it again).
+
+## Max health and attributes
+
+`"save": {"attributes": true}` (off by default) gives every group its own max health and other attributes: base values and permanent modifiers, as in the player file. Snapshots taken before you turned it on keep the player's current values.
+
+## Confirmations
+
+`world delete`, `clone`, `import` and `reset` ask for `/dimswap confirm` (clickable, 30 seconds; `/dimswap cancel` drops it). `"requireConfirm": false` turns that off.
 
 ## Per-group gamerules, time and weather
 
@@ -286,7 +382,7 @@ or `"groupBorders": {"creative": {"size": 1000, "centerX": 0, "centerZ": 0}}` (`
 
 ## Permissions (LuckPerms)
 
-With [LuckPerms](https://luckperms.net/) installed, each command checks a node first: `dimswap.command.<go|reload|status|reset|clone|import|world|gamemode|difficulty|gamerule|advancements|border|editor>` and `dimswap.alias.<alias name>`. A node that is explicitly `true` or `false` for the player wins. If it is not set, or LuckPerms is not installed, the usual op level decides (the table below), so installing it never locks anyone out. Console and command blocks always use op levels.
+With [LuckPerms](https://luckperms.net/) installed, each command checks a node first: `dimswap.command.<go|reload|status|reset|clone|import|world|gamemode|difficulty|gamerule|advancements|border|editor|who|spawn|setspawn|anchor.list|anchor.set|pvp|access|displayname|inv>`, `dimswap.alias.<alias name>`, `dimswap.anchor.<name>`, `dimswap.sign.create|use`, `dimswap.access.<group>` and `dimswap.access.bypass`. A node that is explicitly `true` or `false` for the player wins. If it is not set, or LuckPerms is not installed, the usual op level decides (the table below), so installing it never locks anyone out. Console and command blocks always use op levels.
 
 ## Safety checks
 
@@ -307,6 +403,13 @@ With [LuckPerms](https://luckperms.net/) installed, each command checks a node f
 | `/dimswap import <dim>` | op (4) | After manually dropping a custom map into a copy dimension's folder, clear every player's saved state for that dimension's group (snapshot, per-group spawn, matching ReturnContext) — online and offline — so everyone enters the new map clean, then restart. |
 | `/dimswap advancements <group> [lock\|allow\|reset]` | op (2) | Lock or allow advancements in a group |
 | `/dimswap border <group> [set <size>\|reset]` | op (2) | Show, preset or clear a group's world border |
+| `/dimswap world create\|import\|delete\|load\|unload\|list\|info` | op (4) | Manage worlds (see Created worlds) |
+| `/dimswap spawn` / `setspawn` | everyone / op (2) | Spawns (see Spawns and anchors) |
+| `/dimswap anchor go\|list` / `set\|delete\|public` | see above / op (2) | Anchors |
+| `/dimswap pvp\|access\|displayname <group> ...` | op (2) | Per-group PvP, access, display name |
+| `/dimswap who` | everyone | Players by group |
+| `/dimswap inv <player> <group> [inventory\|enderchest]` | op (2) | View and edit a group inventory |
+| `/dimswap confirm` / `cancel` | — | Confirm or drop a destructive command |
 | `/<alias>` | configurable | Run a configured alias (e.g. `/creative`, `/survival`) |
 
 ## Caveats and known limitations

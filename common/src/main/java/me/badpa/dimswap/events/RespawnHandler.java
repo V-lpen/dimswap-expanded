@@ -89,13 +89,12 @@ public class RespawnHandler {
             }
         }
 
-        ResourceKey<Level> fallbackDim = Config.firstDimOf(group);
-        if (fallbackDim == null) return null;
-        ServerLevel lvl = server.getLevel(fallbackDim);
+        // The group's spawn: its home dimension's /dimswap setspawn point, else its world spawn.
+        me.badpa.dimswap.data.WorldPoints.Point sp = Teleports.groupSpawn(server, group);
+        if (sp == null) return null;
+        ServerLevel lvl = server.getLevel(sp.dim());
         if (lvl == null) return null;
-        BlockPos sp = lvl.getRespawnData().pos();
-        return new TeleportTransition(lvl,
-                new Vec3(sp.getX() + 0.5, sp.getY(), sp.getZ() + 0.5), Vec3.ZERO, 0f, 0f,
+        return new TeleportTransition(lvl, sp.pos(), Vec3.ZERO, sp.yaw(), sp.pitch(),
                 TeleportTransition.DO_NOTHING);
     }
 }

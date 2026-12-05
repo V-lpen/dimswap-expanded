@@ -71,16 +71,24 @@ public class DimSwapCommands {
                         .requires(src -> Perms.check(src, "dimswap.command.reset", 2))
                         .then(Commands.argument("player", EntityArgument.player())
                                 .then(Commands.argument("group", StringArgumentType.word())
-                                        .executes(DimSwapCommands::executeReset))))
+                                        .executes(c -> Confirm.require(c, "wipe the saved '"
+                                                + StringArgumentType.getString(c, "group") + "' state of the selected players",
+                                                unchecked(DimSwapCommands::executeReset))))))
                 .then(Commands.literal("clone")
                         .requires(src -> Perms.check(src, "dimswap.command.clone", 4))
                         .then(Commands.argument("source", DimensionArgument.dimension())
                                 .then(Commands.argument("target", DimensionArgument.dimension())
-                                        .executes(DimSwapCommands::executeClone))))
+                                        .executes(c -> Confirm.require(c, "overwrite the world files of "
+                                                + c.getArgument("target", net.minecraft.resources.Identifier.class)
+                                                + " and restart the server", unchecked(DimSwapCommands::executeClone))))))
                 .then(Commands.literal("import")
                         .requires(src -> Perms.check(src, "dimswap.command.import", 4))
                         .then(Commands.argument("dim", DimensionArgument.dimension())
-                                .executes(DimSwapCommands::executeImport))));
+                                .executes(c -> Confirm.require(c, "wipe every player's saved state for the group of "
+                                        + c.getArgument("dim", net.minecraft.resources.Identifier.class)
+                                        + " and restart the server", unchecked(DimSwapCommands::executeImport)))))
+                .then(Commands.literal("confirm").executes(Confirm::confirm))
+                .then(Commands.literal("cancel").executes(Confirm::cancel)));
 
         // Register config-driven aliases. Restart server to refresh after editing aliases.
         for (Config.Alias alias : Config.aliases()) {
@@ -90,9 +98,38 @@ public class DimSwapCommands {
         }
     }
 
+    interface Cmd { int run(CommandContext<CommandSourceStack> c) throws CommandSyntaxException; }
+
+    /** Adapt a command that may throw to a plain function (errors go to the sender). */
+    static java.util.function.ToIntFunction<CommandContext<CommandSourceStack>> unchecked(Cmd cmd) {
+        return c -> {
+            try {
+                return cmd.run(c);
+            } catch (CommandSyntaxException e) {
+                c.getSource().sendFailure(Component.literal(e.getMessage()));
+                return 0;
+            }
+        };
+    }
+
     private static int runAlias(CommandContext<CommandSourceStack> ctx, Config.Alias alias) {
         if ("clone".equals(alias.type())) {
             return runCloneAlias(ctx, alias);
+        }
+        if (alias.anchor() != null) {
+            ServerPlayer p = ctx.getSource().getPlayer();
+            if (p == null) return 0;
+            var a = me.badpa.dimswap.data.WorldPoints.anchor(alias.anchor());
+            if (a == null) {
+                ctx.getSource().sendFailure(Component.literal("Anchor '" + alias.anchor() + "' does not exist."));
+                return 0;
+            }
+            if (!me.badpa.dimswap.events.Teleports.to(p, ctx.getSource().getServer(), a.point())) return 0;
+            if (alias.gamemode() != null) {
+                GameType gm = GameType.byName(alias.gamemode(), null);
+                if (gm != null) p.setGameMode(gm);
+            }
+            return 1;
         }
         return runGoAlias(ctx, alias);
     }
@@ -559,24 +596,13 @@ public class DimSwapCommands {
         return teleportTo(p, target, pos, p.getYRot(), p.getXRot(), gamemode);
     }
 
-    // Players DimSwap is itself teleporting right now (alias, contextual return, clone
-    // move-out, portal redirect). DimensionChangeHandler consults this so it lets our
-    // own cross-group moves through instead of redirecting them like a raw portal.
-    private static final Set<UUID> managedTeleports = ConcurrentHashMap.newKeySet();
-
     /** True while DimSwap is the one moving this player across dimensions. */
     public static boolean isManagedTeleport(ServerPlayer p) {
-        return managedTeleports.contains(p.getUUID());
+        return me.badpa.dimswap.events.Teleports.isManaged(p);
     }
 
-    /** Run a DimSwap-initiated dimension change, flagged managed for the duration. */
     private static void managedChangeDimension(ServerPlayer p, TeleportTransition transition) {
-        managedTeleports.add(p.getUUID());
-        try {
-            p.teleport(transition);
-        } finally {
-            managedTeleports.remove(p.getUUID());
-        }
+        me.badpa.dimswap.events.Teleports.forcedChange(p, transition);
     }
 
     /**
@@ -611,9 +637,10 @@ public class DimSwapCommands {
             return 0;
         }
 
-        managedChangeDimension(p, new TeleportTransition(
+        me.badpa.dimswap.events.Teleports.managedChange(p, new TeleportTransition(
                 target, pos, Vec3.ZERO, yaw, pitch,
                 TeleportTransition.DO_NOTHING));
+        if (p.level() != target) return 0; // refused (group access)
 
         if (gamemode != null && !gamemode.isBlank()) {
             GameType gm = GameType.byName(gamemode, null);

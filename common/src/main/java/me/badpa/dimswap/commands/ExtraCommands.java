@@ -66,7 +66,8 @@ public final class ExtraCommands {
                                                                         StringArgumentType.getString(c, "gamemode"))))))))
                         .then(Commands.literal("delete")
                                 .then(Commands.argument("name", StringArgumentType.word()).suggests(CREATED)
-                                        .executes(ExtraCommands::worldDelete))))
+                                        .executes(c -> Confirm.require(c, "permanently delete the world dimswap:"
+                                                + StringArgumentType.getString(c, "name") + " and its files", ExtraCommands::worldDelete)))))
                 .then(Commands.literal("gamemode")
                         .requires(src -> Perms.check(src, "dimswap.command.gamemode", 2))
                         .then(Commands.argument("group", StringArgumentType.word()).suggests(GROUPS)

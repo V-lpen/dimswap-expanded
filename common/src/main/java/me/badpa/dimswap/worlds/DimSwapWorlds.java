@@ -66,7 +66,9 @@ public final class DimSwapWorlds {
         /** Vanilla's default superflat (bedrock, 2 dirt, grass; plains). */
         FLAT,
         /** Same generator and seed as the overworld: an untouched copy of its terrain. */
-        NORMAL;
+        NORMAL,
+        /** Nothing at all (air); for imported maps and build worlds. */
+        VOID;
 
         @Nullable
         public static Type parse(String s) {
@@ -76,6 +78,8 @@ public final class DimSwapWorlds {
 
     /** id -> type for every world DimSwap manages, in creation order. */
     private static final Map<ResourceKey<Level>, Type> worlds = new LinkedHashMap<>();
+    /** Managed worlds that are switched off ({@code /dimswap world unload}); they stay unloaded across restarts. */
+    private static final java.util.Set<ResourceKey<Level>> unloaded = new java.util.HashSet<>();
 
     public static boolean isValidName(String name) {
         return NAME.matcher(name).matches();
@@ -97,6 +101,7 @@ public final class DimSwapWorlds {
 
     public static void loadAll(MinecraftServer server) {
         worlds.clear();
+        unloaded.clear();
         Path file = listFile(server);
         if (!Files.exists(file)) return;
         try {
@@ -110,6 +115,11 @@ public final class DimSwapWorlds {
                     continue;
                 }
                 ResourceKey<Level> key = ResourceKey.create(Registries.DIMENSION, id);
+                if (o.has("loaded") && !o.get("loaded").getAsBoolean()) {
+                    worlds.put(key, type);
+                    unloaded.add(key);
+                    continue;
+                }
                 if (server.getLevel(key) != null) {
                     DimSwap.LOGGER.warn("DimSwap: world {} already exists (datapack?) — not re-creating it", id);
                     continue;
@@ -130,11 +140,15 @@ public final class DimSwapWorlds {
     public static String create(MinecraftServer server, String name, Type type) {
         if (!isValidName(name)) return "World names may only use a-z, 0-9 and _ (max 32).";
         ResourceKey<Level> key = keyFor(name);
-        if (server.getLevel(key) != null) return "A dimension called " + key.identifier() + " already exists.";
+        if (server.getLevel(key) != null || worlds.containsKey(key)) return "A dimension called " + key.identifier() + " already exists.";
         createLevel(server, key, type);
         worlds.put(key, type);
         save(server);
         return null;
+    }
+
+    public static boolean isLoaded(ResourceKey<Level> key) {
+        return worlds.containsKey(key) && !unloaded.contains(key);
     }
 
     /**
@@ -145,30 +159,117 @@ public final class DimSwapWorlds {
     public static String delete(MinecraftServer server, String name) {
         ResourceKey<Level> key = keyFor(name);
         if (!worlds.containsKey(key)) return "No DimSwap-created world called " + key.identifier() + ".";
-        ServerLevel level = server.getLevel(key);
-        if (level != null) {
-            ServerLevel overworld = server.overworld();
-            BlockPos sp = overworld.getRespawnData().pos();
-            for (ServerPlayer p : new ArrayList<>(level.players())) {
-                p.teleport(new TeleportTransition(overworld,
-                        new Vec3(sp.getX() + 0.5, sp.getY(), sp.getZ() + 0.5), Vec3.ZERO, p.getYRot(), p.getXRot(),
-                        TeleportTransition.DO_NOTHING));
-                p.sendSystemMessage(Component.literal("[DimSwap] This world was deleted — moved you to the overworld."));
-            }
-            me.badpa.dimswap.platform.Platform.get().fireLevelUnload(server, level);
-            try {
-                level.save(null, true, false);
-                level.close();
-            } catch (IOException e) {
-                DimSwap.LOGGER.warn("DimSwap: error closing {}", key.identifier(), e);
-            }
-            ((MinecraftServerAccessor) server).dimswap$getLevels().remove(key);
-            me.badpa.dimswap.platform.Platform.get().levelsChanged(server);
-        }
+        closeLevel(server, key, "This world was deleted");
         worlds.remove(key);
+        unloaded.remove(key);
         save(server);
+        me.badpa.dimswap.data.WorldPoints.clearSpawn(key);
+        deleteRecursive(dimDir(server, name));
+        return null;
+    }
 
-        Path dir = server.getWorldPath(LevelResource.ROOT).resolve("dimensions").resolve(NAMESPACE).resolve(name);
+    /** Save and unload a created world; it stays unloaded (also after restarts) until {@link #load}. */
+    @Nullable
+    public static String unload(MinecraftServer server, String name) {
+        ResourceKey<Level> key = keyFor(name);
+        if (!worlds.containsKey(key)) return "No DimSwap-created world called " + key.identifier() + ".";
+        if (unloaded.contains(key)) return key.identifier() + " is already unloaded.";
+        closeLevel(server, key, "This world was unloaded");
+        unloaded.add(key);
+        save(server);
+        return null;
+    }
+
+    /** Load a world that was unloaded with {@link #unload}. */
+    @Nullable
+    public static String load(MinecraftServer server, String name) {
+        ResourceKey<Level> key = keyFor(name);
+        if (!worlds.containsKey(key)) return "No DimSwap-created world called " + key.identifier() + ".";
+        if (!unloaded.contains(key)) return key.identifier() + " is already loaded.";
+        createLevel(server, key, worlds.get(key));
+        unloaded.remove(key);
+        save(server);
+        return null;
+    }
+
+    /**
+     * Register an existing world folder (a downloaded map, a backup) as a new world: its overworld
+     * region, entity and POI files are copied into {@code dimensions/dimswap/<name>} and the world is
+     * loaded with {@code type} as the generator for chunks the map doesn't have. If the folder has a
+     * {@code level.dat}, its spawn becomes this world's spawn.
+     */
+    @Nullable
+    public static String importFolder(MinecraftServer server, String name, Type type, Path source) {
+        if (!isValidName(name)) return "World names may only use a-z, 0-9 and _ (max 32).";
+        ResourceKey<Level> key = keyFor(name);
+        if (server.getLevel(key) != null || worlds.containsKey(key)) return "A dimension called " + key.identifier() + " already exists.";
+        if (!Files.isDirectory(source)) return "Folder not found: " + source.toAbsolutePath();
+        if (!Files.isDirectory(source.resolve("region"))) {
+            return "No region/ folder in " + source.toAbsolutePath() + " — point at the world folder (the one with level.dat and region/).";
+        }
+        Path dst = dimDir(server, name);
+        if (Files.exists(dst)) return "Target folder already exists: " + dst + " (delete it first).";
+        try {
+            for (String sub : List.of("region", "entities", "poi")) {
+                Path from = source.resolve(sub);
+                if (Files.isDirectory(from)) copyRecursive(from, dst.resolve(sub));
+            }
+        } catch (IOException e) {
+            DimSwap.LOGGER.error("DimSwap: import of {} failed", source, e);
+            deleteRecursive(dst);
+            return "Copying failed: " + e.getMessage();
+        }
+        createLevel(server, key, type);
+        worlds.put(key, type);
+        save(server);
+        readImportedSpawn(source.resolve("level.dat"), key);
+        return null;
+    }
+
+    private static void readImportedSpawn(Path levelDat, ResourceKey<Level> key) {
+        if (!Files.isRegularFile(levelDat)) return;
+        try {
+            net.minecraft.nbt.CompoundTag root = net.minecraft.nbt.NbtIo.readCompressed(levelDat, net.minecraft.nbt.NbtAccounter.unlimitedHeap());
+            net.minecraft.nbt.CompoundTag data = root.getCompoundOrEmpty("Data");
+            var spawn = data.getCompoundOrEmpty("spawn");
+            int[] pos = spawn.getIntArray("pos").orElse(null);
+            if (pos != null && pos.length == 3) {
+                me.badpa.dimswap.data.WorldPoints.setSpawn(new me.badpa.dimswap.data.WorldPoints.Point(key,
+                        pos[0] + 0.5, pos[1], pos[2] + 0.5, spawn.getFloatOr("yaw", 0f), spawn.getFloatOr("pitch", 0f)));
+            } else if (data.contains("SpawnX")) { // maps saved before 1.21.9
+                me.badpa.dimswap.data.WorldPoints.setSpawn(new me.badpa.dimswap.data.WorldPoints.Point(key,
+                        data.getIntOr("SpawnX", 0) + 0.5, data.getIntOr("SpawnY", 64), data.getIntOr("SpawnZ", 0) + 0.5,
+                        data.getFloatOr("SpawnAngle", 0f), 0f));
+            }
+        } catch (Exception e) {
+            DimSwap.LOGGER.warn("DimSwap: could not read the spawn from {}", levelDat, e);
+        }
+    }
+
+    /** Move players out, save and remove a level from the server (no-op if not loaded). */
+    private static void closeLevel(MinecraftServer server, ResourceKey<Level> key, String why) {
+        ServerLevel level = server.getLevel(key);
+        if (level == null) return;
+        for (ServerPlayer p : new ArrayList<>(level.players())) {
+            me.badpa.dimswap.events.Teleports.evacuate(p, server);
+            p.sendSystemMessage(Component.literal("[DimSwap] " + why + " — moved you to the overworld."));
+        }
+        me.badpa.dimswap.platform.Platform.get().fireLevelUnload(server, level);
+        try {
+            level.save(null, true, false);
+            level.close();
+        } catch (IOException e) {
+            DimSwap.LOGGER.warn("DimSwap: error closing {}", key.identifier(), e);
+        }
+        ((MinecraftServerAccessor) server).dimswap$getLevels().remove(key);
+        me.badpa.dimswap.platform.Platform.get().levelsChanged(server);
+    }
+
+    private static Path dimDir(MinecraftServer server, String name) {
+        return server.getWorldPath(LevelResource.ROOT).resolve("dimensions").resolve(NAMESPACE).resolve(name);
+    }
+
+    private static void deleteRecursive(Path dir) {
         try {
             if (Files.exists(dir)) {
                 try (var walk = Files.walk(dir)) {
@@ -178,7 +279,16 @@ public final class DimSwapWorlds {
         } catch (IOException e) {
             DimSwap.LOGGER.warn("DimSwap: could not fully delete {} (files may be locked until restart)", dir, e);
         }
-        return null;
+    }
+
+    private static void copyRecursive(Path src, Path dst) throws IOException {
+        try (var walk = Files.walk(src)) {
+            for (Path s : (Iterable<Path>) walk::iterator) {
+                Path d = dst.resolve(src.relativize(s).toString());
+                if (Files.isDirectory(s)) Files.createDirectories(d);
+                else Files.copy(s, d, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+        }
     }
 
     // ── Internals ────────────────────────────────────────────────────────────
@@ -193,6 +303,13 @@ public final class DimSwapWorlds {
                     reg.lookupOrThrow(Registries.STRUCTURE_SET),
                     reg.lookupOrThrow(Registries.PLACED_FEATURE)));
             case NORMAL -> server.overworld().getChunkSource().getGenerator();
+            case VOID -> new FlatLevelSource(FlatLevelGeneratorSettings.getDefault(
+                    reg.lookupOrThrow(Registries.BIOME),
+                    reg.lookupOrThrow(Registries.STRUCTURE_SET),
+                    reg.lookupOrThrow(Registries.PLACED_FEATURE)).withBiomeAndLayers(
+                    List.of(new net.minecraft.world.level.levelgen.flat.FlatLayerInfo(1, net.minecraft.world.level.block.Blocks.AIR)),
+                    java.util.Optional.empty(),
+                    reg.lookupOrThrow(Registries.BIOME).getOrThrow(net.minecraft.world.level.biome.Biomes.THE_VOID)));
         };
 
         WorldData worldData = server.getWorldData();
@@ -220,6 +337,7 @@ public final class DimSwapWorlds {
             JsonObject o = new JsonObject();
             o.addProperty("id", key.identifier().toString());
             o.addProperty("type", type.name().toLowerCase(Locale.ROOT));
+            if (unloaded.contains(key)) o.addProperty("loaded", false);
             arr.add(o);
         });
         try {

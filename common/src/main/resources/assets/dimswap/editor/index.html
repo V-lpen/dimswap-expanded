@@ -334,8 +334,10 @@ function renderAliases() {
   const list = arr(cfg, "aliases");
   const rows = list.map((a, i) => h("tr", {},
     h("td", {}, h("input", {type: "text", value: a.name || "", onchange: e => { a.name = e.target.value.trim(); touch(); }})),
-    h("td", {}, select(["group", "dimension", "clone"], aliasKind(a), v => setAliasKind(a, v))),
-    h("td", {}, aliasKind(a) === "group"
+    h("td", {}, select(["group", "dimension", "anchor", "clone"], aliasKind(a), v => setAliasKind(a, v))),
+    h("td", {}, aliasKind(a) === "anchor"
+      ? h("input", {type: "text", value: a.anchor || "", placeholder: "anchor name", onchange: e => { a.anchor = e.target.value.trim(); touch(); }})
+      : aliasKind(a) === "group"
       ? select(Object.keys(cfg.groups || {}), a.group, v => { if (v) a.group = v; else delete a.group; touch(); }, "pick group…")
       : h("input", {type: "text", list: "dims", value: a.dimension || a.source || "", onchange: e => { delete a.source; a.dimension = e.target.value.trim(); touch(); }})),
     h("td", {}, select(MODES, a.gamemode, v => { if (v) a.gamemode = v; else delete a.gamemode; touch(); }, "keep")),
@@ -343,14 +345,16 @@ function renderAliases() {
     h("td", {}, h("button", {class: "btn small danger", onclick: () => { list.splice(i, 1); rerender(); }}, "Remove"))));
   return [restartNeeded ? h("div", {class: "banner"}, "Alias changes are saved but only take effect after a server restart.") : null,
     h("div", {class: "card"}, h("h2", {}, "Command aliases"),
-    h("p", {class: "hint"}, "Each alias becomes its own /command (e.g. /creative). \"group\" sends players back to where they last were in that group (first visit: the group's spawn). \"dimension\" always goes to one fixed dimension. \"clone\" clones from a dimension. Perm = op level needed (0 = everyone). Changes need a server restart."),
+    h("p", {class: "hint"}, "Each alias becomes its own /command (e.g. /creative). \"group\" sends players back to where they last were in that group (first visit: the group's spawn). \"dimension\" always goes to one fixed dimension. \"anchor\" goes to a /dimswap anchor. \"clone\" clones from a dimension. Perm = op level needed (0 = everyone). Changes need a server restart."),
     h("table", {}, h("tr", {}, ["Command", "Goes to", "Target", "Gamemode", "Perm", ""].map(t => h("th", {}, t))), rows),
     h("div", {class: "row"}, h("button", {class: "btn", onclick: () => { list.push({name: "", type: "go", group: Object.keys(cfg.groups || {})[0] || "", permissionLevel: 0}); rerender(); }}, "Add alias")))].filter(Boolean);
 }
 
-function aliasKind(a) { return a.type === "clone" ? "clone" : (a.group !== undefined ? "group" : "dimension"); }
+function aliasKind(a) { return a.type === "clone" ? "clone" : a.anchor !== undefined ? "anchor" : (a.group !== undefined ? "group" : "dimension"); }
 function setAliasKind(a, k) {
-  if (k === "clone") { a.type = "clone"; delete a.group; a.dimension = a.dimension || ""; }
+  if (k !== "anchor") delete a.anchor;
+  if (k === "anchor") { a.type = "go"; delete a.group; delete a.dimension; delete a.source; a.anchor = a.anchor || ""; }
+  else if (k === "clone") { a.type = "clone"; delete a.group; a.dimension = a.dimension || ""; }
   else if (k === "group") { a.type = "go"; delete a.dimension; delete a.source; a.group = a.group || Object.keys(cfg.groups || {})[0] || ""; }
   else { a.type = "go"; delete a.group; a.dimension = a.dimension || ""; }
   rerender();

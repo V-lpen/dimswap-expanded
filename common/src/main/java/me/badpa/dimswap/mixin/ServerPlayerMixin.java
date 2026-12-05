@@ -88,6 +88,14 @@ public abstract class ServerPlayerMixin implements PData.Holder {
         return original.call(that.level());
     }
 
+    /** Per-group PvP ({@code groupPvp}); the victim's group decides. */
+    @Inject(method = "isPvpAllowed", at = @At("HEAD"), cancellable = true)
+    private void dimswap$groupPvp(CallbackInfoReturnable<Boolean> cir) {
+        ServerPlayer self = (ServerPlayer) (Object) this;
+        Boolean pvp = me.badpa.dimswap.config.GroupExtras.pvp(me.badpa.dimswap.config.Config.groupForDim(self.level().dimension()));
+        if (pvp != null) cir.setReturnValue(pvp);
+    }
+
     /** NeoForge PlayerRespawnPositionEvent. */
     @Inject(method = "findRespawnPositionAndUseSpawnBlock", at = @At("RETURN"), cancellable = true)
     private void dimswap$respawnPos(boolean consumeSpawnBlock, TeleportTransition.PostTeleportTransition post,

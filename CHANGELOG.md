@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.5.0
+
+Multiverse-style features (see MULTIVERSE-COMPARISON.md for what was picked).
+
+### Added
+
+- `/dimswap world import <name> <group> <type> <folder>`: turn an existing world folder into a new world, live.
+- `/dimswap world unload|load <name>`: take a created world off the server and back; unloaded worlds stay unloaded across restarts.
+- `/dimswap world info [dim]` and `/dimswap who`.
+- `void` world type.
+- Per-dimension spawns (`/dimswap setspawn`, `/dimswap spawn`, optional plain `/spawn` and `/setspawn`), used for group spawns and respawns without a bed.
+- Anchors (`/dimswap anchor ...`), usable from aliases (`"anchor"`) and signs.
+- Per-group PvP (`groupPvp`, `/dimswap pvp`).
+- Group access rules (`groupAccess`, `/dimswap access`): permission node or op level, whitelist, player limit, custom message, bypass node.
+- Group display names with colours (`displayNames`, `/dimswap displayname`) in chat, tab list and an "Entering" message.
+- `/dimswap inv <player> <group> [inventory|enderchest]`: view and edit any group inventory, online or offline. Hands the live group to InvView when installed; InvView windows are closed before their target changes group.
+- `attributes` save flag: max health and other attributes per group.
+- Nether copies now link back: a nether portal in a group's nether copy leads to the group's overworld, with 1:8 coordinates (`netherScale`) both ways. End copies get the obsidian platform and an exit back to the group spawn (`groupPortals.<group>.overworld`).
+- Sign portals: `[DimSwap]` signs to anchors, groups and spawns.
+- `/dimswap confirm` / `cancel` for world delete, clone, import and reset (`requireConfirm`).
+- Self-test: 67 checks.
+
 ## 1.4.0
 
 ### Added

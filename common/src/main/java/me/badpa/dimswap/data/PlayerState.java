@@ -101,6 +101,7 @@ public final class PlayerState {
         if (flags.air)    t.putInt("Air", player.getAirSupply());
         if (flags.fire)   t.putInt("Fire", player.getRemainingFireTicks());
         if (flags.health) t.putFloat("Health", player.getHealth());
+        if (flags.attributes) t.put("Attributes", AttributeSnapshot.save(player));
 
         if (flags.gamemode) {
             t.putString("GameMode", player.gameMode.getGameModeForPlayer().getName());
@@ -198,8 +199,9 @@ public final class PlayerState {
         Config.SaveFlags flags = Config.saveForGroup(group);
         HolderLookup.Provider regs = player.registryAccess();
 
-        // Wipe live state first to ensure a clean slate
-        wipe(player, group);
+        // Wipe live state first to ensure a clean slate. Attributes are only reset when this
+        // snapshot has them (older snapshots don't: keep the live values rather than lose them).
+        wipe(player, group, tag.get("Attributes") instanceof net.minecraft.nbt.ListTag);
 
         if ((tag.get("Inventory") instanceof net.minecraft.nbt.ListTag)) {
             net.minecraft.nbt.ListTag invList = tag.getListOrEmpty("Inventory");
@@ -247,6 +249,11 @@ public final class PlayerState {
 
         if (flags.air  && tag.contains("Air"))    player.setAirSupply(tag.getIntOr("Air", 0));
         if (flags.fire && tag.contains("Fire"))   player.setRemainingFireTicks(tag.getIntOr("Fire", 0));
+        // Attributes before health, so a raised max health can hold the restored value.
+        if (flags.attributes && tag.contains("Attributes")) {
+            try { AttributeSnapshot.load(player, tag.get("Attributes")); }
+            catch (Throwable th) { DimSwap.LOGGER.error("DimSwap: attribute restore failed", th); }
+        }
         if (flags.health && tag.contains("Health")) player.setHealth(tag.getFloatOr("Health", 0f));
 
         if (flags.gamemode && (tag.get("GameMode") instanceof net.minecraft.nbt.StringTag)) {
@@ -298,6 +305,10 @@ public final class PlayerState {
      * first time, or as a defensive fallback when restore fails.
      */
     public static void wipe(ServerPlayer player, String group) {
+        wipe(player, group, true);
+    }
+
+    private static void wipe(ServerPlayer player, String group, boolean resetAttributes) {
         Config.SaveFlags flags = Config.saveForGroup(group);
 
         player.getInventory().clearContent();
@@ -326,6 +337,10 @@ public final class PlayerState {
 
         if (flags.air)    player.setAirSupply(player.getMaxAirSupply());
         if (flags.fire)   player.setRemainingFireTicks(0);
+        if (flags.attributes && resetAttributes) {
+            try { AttributeSnapshot.reset(player); }
+            catch (Throwable th) { DimSwap.LOGGER.error("DimSwap: attribute reset failed", th); }
+        }
         if (flags.health) player.setHealth(player.getMaxHealth());
 
         for (SlotCompat sc : Platform.get().slotCompats()) {

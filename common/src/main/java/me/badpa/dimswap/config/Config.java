@@ -143,7 +143,8 @@ public final class Config {
                     "trinkets": true,
                     "accessories": true,
                     "curios": true,
-                    "carryOn": true
+                    "carryOn": true,
+                    "attributes": false
                   },
                   "aliases": [],
                   "copyFromBlacklist": [],
@@ -158,6 +159,13 @@ public final class Config {
                   "groupDifficulty": {},
                   "advancementLock": {},
                   "groupBorders": {},
+                  "groupPvp": {},
+                  "groupAccess": {},
+                  "displayNames": {},
+                  "chatPrefix": true,
+                  "requireConfirm": true,
+                  "spawnCommand": false,
+                  "signs": true,
                   "editor": {
                     "port": 8087,
                     "bindAddress": "0.0.0.0",
@@ -234,6 +242,7 @@ public final class Config {
             newSave.accessories = asBool(s, "accessories", true);
             newSave.curios     = asBool(s, "curios", true);
             newSave.carryOn    = asBool(s, "carryOn", true);
+            newSave.attributes = asBool(s, "attributes", false);
         }
         save = newSave;
 
@@ -246,6 +255,13 @@ public final class Config {
                 String type = a.has("type") ? a.get("type").getAsString() : "go";
                 // "go" aliases target a "group" (preferred) or a fixed "dimension";
                 // "clone" aliases use "source".
+                if (a.has("anchor") && name != null) {
+                    newAliases.add(new Alias(name, "anchor", Level.OVERWORLD,
+                            a.has("gamemode") ? a.get("gamemode").getAsString() : null,
+                            a.has("permissionLevel") ? a.get("permissionLevel").getAsInt() : 0,
+                            null, a.get("anchor").getAsString().toLowerCase(Locale.ROOT)));
+                    continue;
+                }
                 String group = "go".equals(type) && a.has("group") ? a.get("group").getAsString() : null;
                 if (group != null) {
                     ResourceKey<Level> first = newGroups.getOrDefault(group, List.of()).stream().findFirst().orElse(null);
@@ -255,7 +271,7 @@ public final class Config {
                     }
                     String gm0 = a.has("gamemode") ? a.get("gamemode").getAsString() : null;
                     int perm0 = a.has("permissionLevel") ? a.get("permissionLevel").getAsInt() : 0;
-                    newAliases.add(new Alias(name, type, first, gm0, perm0, group));
+                    newAliases.add(new Alias(name, type, first, gm0, perm0, group, null));
                     continue;
                 }
                 String dim = a.has("dimension") ? a.get("dimension").getAsString()
@@ -265,7 +281,7 @@ public final class Config {
                 if (name == null || dim == null) continue;
                 Identifier rl = Identifier.tryParse(dim);
                 if (rl == null) continue;
-                newAliases.add(new Alias(name, type, ResourceKey.create(Registries.DIMENSION, rl), gm, permLevel, null));
+                newAliases.add(new Alias(name, type, ResourceKey.create(Registries.DIMENSION, rl), gm, permLevel, null, null));
             }
         }
         aliases = newAliases;
@@ -374,7 +390,9 @@ public final class Config {
             if (ed.has("bindAddress")) bind = ed.get("bindAddress").getAsString();
             if (ed.has("publicHost")) host = ed.get("publicHost").getAsString();
         }
+        GroupExtras extras = GroupExtras.parse(root);
         editorPort = port; editorBind = bind; editorPublicHost = host;
+        GroupExtras.set(extras);
         generation++;
     }
 
@@ -651,6 +669,14 @@ public final class Config {
         });
     }
 
+    /** Remove a top-level key's group entry, or set it to {@code value} (any JSON). */
+    public static void setGroupValue(String section, String group, @org.jetbrains.annotations.Nullable com.google.gson.JsonElement value) throws IOException {
+        editFile(root -> {
+            JsonObject g = child(root, section);
+            if (value == null) g.remove(group); else g.add(group, value);
+        });
+    }
+
     public static void setGroupGameRulesEnabled(boolean enabled) throws IOException {
         editFile(root -> child(root, "groupGameRules").addProperty("enabled", enabled));
     }
@@ -682,6 +708,7 @@ public final class Config {
         merged.accessories = overrides.getOrDefault("accessories", save.accessories);
         merged.curios     = overrides.getOrDefault("curios",     save.curios);
         merged.carryOn    = overrides.getOrDefault("carryOn",    save.carryOn);
+        merged.attributes = overrides.getOrDefault("attributes", save.attributes);
         return merged;
     }
 
@@ -699,6 +726,8 @@ public final class Config {
         public boolean accessories = true;
         public boolean curios = true;
         public boolean carryOn = true;
+        /** Max health and every other attribute's base value + permanent modifiers. */
+        public boolean attributes = false;
     }
 
     /**
@@ -708,5 +737,6 @@ public final class Config {
      *              its first dimension); null for a fixed-dimension alias.
      */
     public record Alias(String name, String type, ResourceKey<Level> dimension, String gamemode, int permissionLevel,
-                        @org.jetbrains.annotations.Nullable String group) {}
+                        @org.jetbrains.annotations.Nullable String group,
+                        @org.jetbrains.annotations.Nullable String anchor) {}
 }

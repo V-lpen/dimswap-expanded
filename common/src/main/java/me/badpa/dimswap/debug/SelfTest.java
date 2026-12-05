@@ -88,6 +88,9 @@ public final class SelfTest {
                 if (bot != null) server.getPlayerList().remove(bot);
                 DimSwapWorlds.delete(server, "st_a");
                 DimSwapWorlds.delete(server, "st_b");
+                DimSwapWorlds.delete(server, "st_c");
+                me.badpa.dimswap.data.WorldPoints.removeAnchor("st_anchor");
+                server.getPlayerList().deop(new net.minecraft.server.players.NameAndId(UUID.nameUUIDFromBytes("dimswap-selftest-bot".getBytes()), "SelfTestBot"));
                 if (savedConfig != null) {
                     Config.writeRaw(savedConfig);
                     Config.load();
@@ -205,6 +208,8 @@ public final class SelfTest {
         check("perms: non-op bot fails level 2", !Perms.check(botSrc, "dimswap.command.go", 2));
         check("perms: non-op bot passes level 0 (aliases)", Perms.check(botSrc, "dimswap.alias.x", 0));
 
+        testMultiverseFeatures(server, bot, lvlA, lvlB, over);
+
         // ── config safety ────────────────────────────────────────────────────
         boolean rejected = false;
         try {
@@ -218,6 +223,143 @@ public final class SelfTest {
         check("reserved group name skipped", !Config.groups().containsKey("ReturnContext") && Config.groups().containsKey("ok"));
 
         return bot;
+    }
+
+    private static void cfg(java.util.function.Consumer<com.google.gson.JsonObject> edit) throws java.io.IOException {
+        Config.editFile(edit::accept);
+    }
+
+    private static com.google.gson.JsonObject obj(String json) {
+        return com.google.gson.JsonParser.parseString(json).getAsJsonObject();
+    }
+
+    private static void testMultiverseFeatures(MinecraftServer server, ServerPlayer bot, ServerLevel lvlA, ServerLevel lvlB,
+                                               ServerLevel over) throws Exception {
+        go(bot, over);
+        // ── W6 spawn ─────────────────────────────────────────────────────────
+        me.badpa.dimswap.data.WorldPoints.setSpawn(new me.badpa.dimswap.data.WorldPoints.Point(lvlA.dimension(), 5.5, 70, 6.5, 90f, 0f));
+        var gs = me.badpa.dimswap.events.Teleports.groupSpawn(server, "selftest");
+        check("W6 group spawn uses setspawn", gs != null && gs.dim().equals(lvlA.dimension()) && gs.x() == 5.5 && gs.z() == 6.5);
+        var rs = me.badpa.dimswap.events.RespawnHandler.resolveGroupSpawn(server, bot, "selftest");
+        check("W6 respawn falls back to group spawn", rs != null && rs.newLevel() == lvlA && rs.position().x == 5.5);
+
+        // ── W7 anchors ───────────────────────────────────────────────────────
+        me.badpa.dimswap.data.WorldPoints.setAnchor("st_anchor",
+                new me.badpa.dimswap.data.WorldPoints.Point(lvlB.dimension(), 3.5, 90, 3.5, 0f, 0f), false);
+        check("W7 anchor stored", me.badpa.dimswap.data.WorldPoints.anchor("ST_ANCHOR") != null);
+        me.badpa.dimswap.events.Teleports.to(bot, server, me.badpa.dimswap.data.WorldPoints.anchor("st_anchor").point());
+        check("W7 anchor teleport", bot.level() == lvlB && Math.abs(bot.getX() - 3.5) < 0.01);
+        go(bot, over);
+
+        // ── W13 access ───────────────────────────────────────────────────────
+        cfg(r -> r.add("groupAccess", obj("{\"selftest\":{\"whitelist\":[\"nobody\"]}}")));
+        go(bot, lvlA);
+        check("W13 whitelist blocks entry", bot.level() == over);
+        cfg(r -> r.add("groupAccess", obj("{\"selftest\":{\"maxPlayers\":5}}")));
+        go(bot, lvlA);
+        check("W13 room left: entry allowed", bot.level() == lvlA);
+        cfg(r -> r.remove("groupAccess"));
+
+        // ── W9 pvp ───────────────────────────────────────────────────────────
+        cfg(r -> r.add("groupPvp", obj("{\"selftest\":false}")));
+        check("W9 pvp off in group", !bot.canHarmPlayer(bot));
+        go(bot, over);
+        check("W9 pvp follows server elsewhere", bot.canHarmPlayer(bot) == over.isPvpAllowed());
+        cfg(r -> r.remove("groupPvp"));
+
+        // ── W17 display name ─────────────────────────────────────────────────
+        cfg(r -> r.add("displayNames", obj("{\"selftest\":\"&bTestland\"}")));
+        go(bot, lvlA);
+        check("W17 chat prefix", bot.getDisplayName().getString().startsWith("[Testland] "));
+        check("W17 tab name", bot.getTabListDisplayName() != null && bot.getTabListDisplayName().getString().contains("Testland"));
+        go(bot, over);
+        check("W17 no prefix in default group", !bot.getDisplayName().getString().startsWith("["));
+        cfg(r -> r.remove("displayNames"));
+
+        // ── I7 attributes ────────────────────────────────────────────────────
+        cfg(r -> { if (!r.has("save")) r.add("save", new com.google.gson.JsonObject()); r.getAsJsonObject("save").addProperty("attributes", true); });
+        var maxHp = bot.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+        maxHp.setBaseValue(30);
+        StateStore.clear(bot, "selftest"); // a snapshot from before the flag has no attributes (kept as-is)
+        go(bot, lvlA);
+        check("I7 fresh max health in other group", bot.getMaxHealth() == 20f);
+        maxHp = bot.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+        maxHp.setBaseValue(24);
+        go(bot, over);
+        check("I7 max health restored", bot.getMaxHealth() == 30f);
+        go(bot, lvlA);
+        check("I7 group's own max health restored", bot.getMaxHealth() == 24f);
+        go(bot, over);
+        bot.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(20);
+        cfg(r -> { if (!r.has("save")) r.add("save", new com.google.gson.JsonObject()); r.getAsJsonObject("save").addProperty("attributes", false); });
+
+        // ── P1/P2 nether copy ────────────────────────────────────────────────
+        cfg(r -> r.add("groupPortals", obj("{\"selftest\":{\"nether\":\"dimswap:st_b\",\"overworld\":\"dimswap:st_a\"}}")));
+        go(bot, lvlA);
+        bot.teleportTo(lvlA, 40.5, 80, 56.5, java.util.Set.of(), 0f, 0f, false); // inside the 123-block border set above
+        me.badpa.dimswap.events.GroupPortals.ExitPortal fake = (dest, e, pos, exit, toNether, border) ->
+                new TeleportTransition(dest, Vec3.atBottomCenterOf(exit), Vec3.ZERO, 0f, 0f, TeleportTransition.DO_NOTHING);
+        var r1 = me.badpa.dimswap.events.GroupPortals.nether(lvlA, bot, bot.blockPosition(), fake);
+        check("P1 overworld -> nether copy", r1 != null && r1.transition() != null && r1.transition().newLevel() == lvlB);
+        check("P2 scaled 1/8", r1 != null && r1.transition() != null && Math.abs(r1.transition().position().x - 5.5) < 1 && Math.abs(r1.transition().position().z - 7.5) < 1);
+        go(bot, lvlB);
+        bot.teleportTo(lvlB, 5.5, 80, 7.5, java.util.Set.of(), 0f, 0f, false);
+        var r2 = me.badpa.dimswap.events.GroupPortals.nether(lvlB, bot, bot.blockPosition(), fake);
+        check("P1 nether copy -> group overworld", r2 != null && r2.transition() != null && r2.transition().newLevel() == lvlA);
+        if (r2 != null && r2.transition() != null) DimSwap.LOGGER.info("[SELFTEST] P2 from {} {} -> {}", bot.getX(), bot.getZ(), r2.transition().position());
+        check("P2 scaled x8", r2 != null && r2.transition() != null && Math.abs(r2.transition().position().x - 44.5) < 1 && Math.abs(r2.transition().position().z - 60.5) < 1);
+        check("P1 default group untouched", me.badpa.dimswap.events.GroupPortals.nether(over, bot, bot.blockPosition(), fake) == null);
+
+        // ── P3 end copy ──────────────────────────────────────────────────────
+        cfg(r -> r.add("groupPortals", obj("{\"selftest\":{\"end\":\"dimswap:st_b\",\"overworld\":\"dimswap:st_a\"}}")));
+        var e1 = me.badpa.dimswap.events.GroupPortals.end(lvlA, bot);
+        check("P3 end portal -> end copy platform", e1 != null && e1.transition() != null && e1.transition().newLevel() == lvlB
+                && lvlB.getBlockState(ServerLevel.END_SPAWN_POINT.below(2)).is(net.minecraft.world.level.block.Blocks.OBSIDIAN));
+        var e2 = me.badpa.dimswap.events.GroupPortals.end(lvlB, bot);
+        check("P3 end copy exit -> group spawn", e2 != null && e2.transition() != null && e2.transition().newLevel() == lvlA);
+        cfg(r -> r.remove("groupPortals"));
+
+        // ── P5 sign portal ───────────────────────────────────────────────────
+        go(bot, lvlA);
+        server.getPlayerList().op(new net.minecraft.server.players.NameAndId(bot.getGameProfile()));
+        net.minecraft.core.BlockPos sp = new net.minecraft.core.BlockPos(2, 70, 2);
+        lvlA.setBlockAndUpdate(sp, net.minecraft.world.level.block.Blocks.OAK_SIGN.defaultBlockState());
+        var sign = (net.minecraft.world.level.block.entity.SignBlockEntity) lvlA.getBlockEntity(sp);
+        sign.setText(sign.getText(net.minecraft.world.level.block.entity.SignTextSlot.FRONT).asMutable()
+                .setLine(0, Component.literal("[dimswap]")).setLine(1, Component.literal("anchor:st_anchor")).asImmutable(),
+                net.minecraft.world.level.block.entity.SignTextSlot.FRONT);
+        me.badpa.dimswap.events.SignPortals.onWritten(bot, sign, net.minecraft.world.level.block.entity.SignTextSlot.FRONT);
+        check("P5 sign activated (waxed)", sign.isWaxed());
+        bot.teleportTo(lvlA, 2.5, 70, 4.5, java.util.Set.of(), 180f, 0f, false);
+        check("P5 sign use", me.badpa.dimswap.events.SignPortals.use(bot, sign) && bot.level() == lvlB);
+        server.getPlayerList().deop(new net.minecraft.server.players.NameAndId(bot.getGameProfile()));
+
+        // ── I3 inventory editor (a snapshot) ─────────────────────────────────
+        go(bot, lvlA);
+        String err = me.badpa.dimswap.inv.InvEditor.open(bot, bot.getUUID(), "SelfTestBot", "default", false);
+        check("I3 editor opened", err == null && bot.containerMenu instanceof net.minecraft.world.inventory.ChestMenu);
+        if (err == null) {
+            var box = ((net.minecraft.world.inventory.ChestMenu) bot.containerMenu).getContainer();
+            check("I3 snapshot items shown", box.getItem(0).is(Items.DIAMOND) && box.getItem(0).getCount() == 5);
+            box.setItem(5, new ItemStack(Items.STICK, 9));
+            bot.closeContainer();
+            go(bot, over);
+            check("I3 edit written back", bot.getInventory().getItem(5).is(Items.STICK) && bot.getInventory().getItem(5).getCount() == 9);
+            bot.getInventory().setItem(5, ItemStack.EMPTY);
+        }
+
+        // ── W4 unload / load, W2 import ──────────────────────────────────────
+        check("W4 unload", DimSwapWorlds.unload(server, "st_a") == null && server.getLevel(lvlA.dimension()) == null);
+        java.nio.file.Path src = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
+                .resolve("dimensions").resolve("dimswap").resolve("st_a");
+        String imp = DimSwapWorlds.importFolder(server, "st_c", DimSwapWorlds.Type.VOID, src);
+        check("W2 import ok: " + imp, imp == null);
+        ServerLevel lvlC = server.getLevel(DimSwapWorlds.keyFor("st_c"));
+        check("W2 imported chunks present", lvlC != null
+                && lvlC.getBlockState(new net.minecraft.core.BlockPos(0, -64, 0)).is(net.minecraft.world.level.block.Blocks.BEDROCK));
+        check("W2 void beyond the map", lvlC != null
+                && lvlC.getBlockState(new net.minecraft.core.BlockPos(4000, -64, 4000)).isAir());
+        check("W4 load", DimSwapWorlds.load(server, "st_a") == null && server.getLevel(lvlA.dimension()) != null);
     }
 
     /** Teleport like a command would (not a portal), which runs the same hooks as a real swap. */
