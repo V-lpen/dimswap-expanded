@@ -90,11 +90,47 @@ public class DimSwapCommands {
                 .then(Commands.literal("confirm").executes(Confirm::confirm))
                 .then(Commands.literal("cancel").executes(Confirm::cancel)));
 
-        // Register config-driven aliases. Restart server to refresh after editing aliases.
+        aliasNodes.clear();
+        registerAliases(d);
+    }
+
+    /** Alias commands DimSwap added to the dispatcher (only ones that didn't merge into another command). */
+    private static final java.util.Map<String, com.mojang.brigadier.tree.CommandNode<CommandSourceStack>> aliasNodes = new java.util.HashMap<>();
+
+    private static void registerAliases(CommandDispatcher<CommandSourceStack> d) {
         for (Config.Alias alias : Config.aliases()) {
-            d.register(Commands.literal(alias.name())
+            boolean existed = d.getRoot().getChild(alias.name()) != null;
+            var node = d.register(Commands.literal(alias.name())
                     .requires(src -> Perms.check(src, "dimswap.alias." + alias.name(), alias.permissionLevel()))
                     .executes(ctx -> runAlias(ctx, alias)));
+            if (!existed) aliasNodes.put(alias.name(), node);
+        }
+    }
+
+    /**
+     * Swap the alias commands for the ones in the current config, without a restart. The caller
+     * resends the command tree to players. Aliases that share a name with another command are left
+     * merged until a restart.
+     */
+    public static void refreshAliases(CommandDispatcher<CommandSourceStack> d) {
+        var root = d.getRoot();
+        for (var e : aliasNodes.entrySet()) {
+            if (root.getChild(e.getKey()) == e.getValue()) removeChild(root, e.getKey());
+        }
+        aliasNodes.clear();
+        registerAliases(d);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void removeChild(com.mojang.brigadier.tree.CommandNode<CommandSourceStack> parent, String name) {
+        try {
+            for (String field : new String[] {"children", "literals", "arguments"}) {
+                java.lang.reflect.Field f = com.mojang.brigadier.tree.CommandNode.class.getDeclaredField(field);
+                f.setAccessible(true);
+                ((java.util.Map<String, ?>) f.get(parent)).remove(name);
+            }
+        } catch (ReflectiveOperationException e) {
+            me.badpa.dimswap.DimSwap.LOGGER.warn("DimSwap: could not remove alias command /{} (it stays until a restart)", name, e);
         }
     }
 

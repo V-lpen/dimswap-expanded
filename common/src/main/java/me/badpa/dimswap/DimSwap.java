@@ -5,7 +5,6 @@ import com.mojang.logging.LogUtils;
 import me.badpa.dimswap.commands.DimSwapCommands;
 import me.badpa.dimswap.commands.ExtraCommands;
 import me.badpa.dimswap.config.Config;
-import me.badpa.dimswap.editor.EditorServer;
 import me.badpa.dimswap.events.DifficultySync;
 import me.badpa.dimswap.events.DimensionChangeHandler;
 import me.badpa.dimswap.events.OpZoneHandler;
@@ -97,11 +96,12 @@ public final class DimSwap {
             if (Config.groupGameRulesEnabled()) GroupGameRules.syncClientRules(p);
             OpZoneHandler.apply(p);
         }
+        me.badpa.dimswap.commands.DimSwapCommands.refreshAliases(server.getCommands().getDispatcher());
         server.getPlayerList().getPlayers().forEach(p -> server.getCommands().sendCommands(p));
     }
 
     public static void onServerStopping(MinecraftServer server) {
-        EditorServer.close();
+        me.badpa.dimswap.editor.EditorSessions.clear();
     }
 
     public static void onServerTick(MinecraftServer server) {

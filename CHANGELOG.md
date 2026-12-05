@@ -11,6 +11,8 @@ Multiverse-style features (see MULTIVERSE-COMPARISON.md for what was picked).
 
 ### Added
 
+- **In-game config editor** (`/dimswap editor`, op 4): a native screen with tabs for groups, group settings, gamerules, aliases, players, global settings and raw JSON. Needs DimSwap on the admin's client; never needed to join. Replaces the web editor (the `editor` port/host settings are gone).
+- Alias changes apply live on `/dimswap reload` or an editor save; no restart.
 - `"axiomUseInCreative"` (default false): non-op players in creative mode get full Axiom, like WorldEdit's `use-in-creative`.
 - FTB Ranks rank condition `dimswap_group` (rank active only in that group), and `dimswap.*` nodes read from FTB Ranks when LuckPerms doesn't set them.
 - LuckPerms context `dimswap:group`: grant or deny any permission per group (`/lp ... permission set <node> false dimswap:group=<group>`). The player's command list is resent on every group change.

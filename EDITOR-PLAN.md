@@ -1,5 +1,7 @@
 # In-game config editor: plan
 
+> Status: built (1.5.0). The web-link fallback was dropped: without DimSwap on the client, `/dimswap editor` says to install it. Text is English only (no lang file). Aliases apply live, so no restart note.
+
 Goal: `/dimswap editor` opens a native Minecraft screen for editing `dimswap.json` when the admin has DimSwap on their client. Players without it see nothing new, and the web editor stays as the fallback.
 
 ## Where things stand

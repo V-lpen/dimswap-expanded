@@ -40,6 +40,11 @@ public interface Platform {
     /** Called after DimSwap adds or removes a level in the server's level map (NeoForge caches the tick list). */
     default void levelsChanged(MinecraftServer server) {}
 
+    /** Does this player's client accept payloads of this type (i.e. has DimSwap installed)? */
+    boolean canSend(ServerPlayer player, net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type<?> type);
+
+    void send(ServerPlayer player, net.minecraft.network.protocol.common.custom.CustomPacketPayload payload);
+
     // ── holder ───────────────────────────────────────────────────────────────
 
     final class Holder {

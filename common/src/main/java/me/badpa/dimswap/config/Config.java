@@ -67,10 +67,6 @@ public final class Config {
     private static Map<String, String> groupGameModes = new HashMap<>();
     // Per-group difficulty override: { "<group>": "hard" }. Absent → server difficulty.
     private static Map<String, net.minecraft.world.Difficulty> groupDifficulties = new HashMap<>();
-    // Embedded web editor settings.
-    private static int editorPort = 8087;
-    private static String editorBind = "0.0.0.0";
-    private static String editorPublicHost = "";
     // Per-group advancement lock: true = players can't earn advancements while in that
     // group. Absent -> locked for every group except the overworld's own group.
     private static Map<String, Boolean> advancementLock = new HashMap<>();
@@ -165,12 +161,7 @@ public final class Config {
                   "chatPrefix": true,
                   "requireConfirm": true,
                   "spawnCommand": false,
-                  "signs": true,
-                  "editor": {
-                    "port": 8087,
-                    "bindAddress": "0.0.0.0",
-                    "publicHost": ""
-                  }
+                  "signs": true
                 }
                 """;
         Files.writeString(configPath(), defaults);
@@ -179,7 +170,7 @@ public final class Config {
     private static void parse(JsonObject root) {
         Object[] prev = {groups, dimensionToGroup, save, aliases, tabLabels, groupOverrides, copyFromBlacklist,
                 copyToBlacklist, opGroups, permanentAdmins, groupPortals, groupGameRulesEnabled, groupGameRules,
-                groupGameModes, groupDifficulties, advancementLock, groupBorders, editorPort, editorBind, editorPublicHost};
+                groupGameModes, groupDifficulties, advancementLock, groupBorders};
         try {
             parse0(root);
         } catch (RuntimeException e) {
@@ -188,8 +179,7 @@ public final class Config {
             copyToBlacklist = cast(prev[7]); opGroups = cast(prev[8]); permanentAdmins = cast(prev[9]);
             groupPortals = cast(prev[10]); groupGameRulesEnabled = (Boolean) prev[11]; groupGameRules = cast(prev[12]);
             groupGameModes = cast(prev[13]); groupDifficulties = cast(prev[14]); advancementLock = cast(prev[15]);
-            groupBorders = cast(prev[16]); editorPort = (Integer) prev[17]; editorBind = (String) prev[18];
-            editorPublicHost = (String) prev[19];
+            groupBorders = cast(prev[16]);
             throw e;
         }
     }
@@ -383,15 +373,7 @@ public final class Config {
             }
         }
         groupBorders = borders;
-        int port = 8087; String bind = "0.0.0.0"; String host = "";
-        if (root.has("editor") && root.get("editor").isJsonObject()) {
-            JsonObject ed = root.getAsJsonObject("editor");
-            if (ed.has("port")) port = ed.get("port").getAsInt();
-            if (ed.has("bindAddress")) bind = ed.get("bindAddress").getAsString();
-            if (ed.has("publicHost")) host = ed.get("publicHost").getAsString();
-        }
         GroupExtras extras = GroupExtras.parse(root);
-        editorPort = port; editorBind = bind; editorPublicHost = host;
         GroupExtras.set(extras);
         generation++;
     }
@@ -622,9 +604,6 @@ public final class Config {
         });
     }
 
-    public static int editorPort() { return editorPort; }
-    public static String editorBind() { return editorBind; }
-    public static String editorPublicHost() { return editorPublicHost; }
     public static Path path() { return configPath(); }
 
     /** Raw config file text (creating defaults if missing). */

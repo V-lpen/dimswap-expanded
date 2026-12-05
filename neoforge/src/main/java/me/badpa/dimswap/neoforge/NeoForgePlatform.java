@@ -69,4 +69,14 @@ public final class NeoForgePlatform implements Platform {
     @Override public void fireLevelUnload(MinecraftServer server, ServerLevel level) {
         NeoForge.EVENT_BUS.post(new LevelEvent.Unload(level));
     }
+
+    @Override
+    public boolean canSend(ServerPlayer player, net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type<?> type) {
+        return player.connection.hasChannel(type);
+    }
+
+    @Override
+    public void send(ServerPlayer player, net.minecraft.network.protocol.common.custom.CustomPacketPayload payload) {
+        net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player, payload);
+    }
 }

@@ -34,7 +34,7 @@ DimSwap saves the player's full state right before a cross-group dimension chang
 ## Installation
 
 1. Drop `dimswap-fabric-X.Y.Z+MC.jar` or `dimswap-neoforge-X.Y.Z+MC.jar` into your server's `mods/` folder.
-2. Optional: also drop on the client (only required if you want commands to autocomplete client-side; gameplay works server-only).
+2. Optional: also drop on the client. Players never need it to join; admins need it on their client for the in-game editor (`/dimswap editor`).
 3. Start the server once to generate `config/dimswap.json`.
 4. Edit the config to define your dimension groups (see below).
 5. Reload with `/dimswap reload` or restart the server.
@@ -129,7 +129,7 @@ Toggles for which player state fields to swap. `health: false` (default) leaves 
 
 Define shortcut commands. Each alias becomes a top-level command (e.g. `/creative`) that teleports the player to the target dimension at the target gamemode. `permissionLevel: 0` means anyone can use it; `2` is op-only.
 
-> **Note**: aliases are registered at server startup. Adding/removing aliases requires a server restart. Changes to `groups` and `save` apply via `/dimswap reload`.
+> **Note**: alias changes apply live, like everything else, after `/dimswap reload` or an editor save; players get the new command list at once. An alias named like an existing command (e.g. `spawn`) is merged into it and only goes away after a restart.
 
 ### `copyFromBlacklist` / `copyToBlacklist`
 
@@ -170,6 +170,28 @@ Optional operator management tied to DimSwap groups:
 
 Both apply on `/dimswap reload` (op state is re-evaluated on the next login or dimension
 change) and default to empty.
+
+## In-game editor
+
+```
+/dimswap editor      op 4 (or dimswap.command.editor)
+```
+
+Opens a config editor screen in the game. It needs DimSwap installed on your client (same version as the server). Players without it can still join; if you run the command without it, DimSwap tells you where to get it.
+
+Tabs:
+
+- **Groups**: groups and their dimensions. Add, move or remove dimensions (a picker cycles through loaded dimensions that are in no group); add, rename or delete groups. Renaming a group renames it in every per-group setting, op zone and alias.
+- **Group settings**: display name, tab label, default game mode, difficulty, PvP, advancement lock, op zone, access rules, world border preset, portal destinations and nether scale, and what this group keeps apart from the global setting.
+- **Gamerules**: per-group gamerule overrides next to the server's value, with a filter.
+- **Aliases**: alias commands and where they go.
+- **Players**: who is online, where, and buttons that open their group inventory or ender chest.
+- **Global**: what every group keeps, chat prefix, confirmations, `/spawn`, sign portals, Axiom in creative, and the lists.
+- **Raw JSON**: the whole file as text.
+
+**Save** sends the config to the server, which checks it exactly like `/dimswap reload` does, keeps the previous file as `dimswap.json.bak`, and applies it at once (aliases included). If someone else changed the config while you were editing, you choose between their version and yours. Settings the forms don't know about are kept.
+
+The server trusts nothing from the client: every message checks the editor permission again and must belong to the session the command opened; losing op ends the session, and sessions end after 30 minutes idle.
 
 ## Contextual Return (automatic)
 
@@ -424,7 +446,7 @@ While it's on, a non-op player in creative mode is treated as op by Axiom. Axiom
 
 ## Safety checks
 
-- A bad `dimswap.json` (also from the web editor) is rejected or ignored instead of resetting every group to `default`: `/dimswap reload` keeps the previous settings and logs the error, the editor refuses to save it.
+- A bad `dimswap.json` (also from the in-game editor) is rejected or ignored instead of resetting every group to `default`: `/dimswap reload` keeps the previous settings and logs the error, the editor refuses to save it.
 - DimSwap remembers which group a player's live inventory belongs to. If they log in somewhere vanilla moved them (their dimension was deleted) or you move their dimension to another group, their old group's items are saved and the right group's are loaded instead of leaking across.
 - Group names are limited to `A-Z a-z 0-9 _ . -`; a few names that collide with keys in the player data are reserved.
 - The item on the cursor and in the crafting grid is saved with the group you leave.
@@ -445,6 +467,7 @@ While it's on, a non-op player in creative mode is treated as op by Axiom. Axiom
 | `/dimswap spawn` / `setspawn` | everyone / op (2) | Spawns (see Spawns and anchors) |
 | `/dimswap anchor go\|list` / `set\|delete\|public` | see above / op (2) | Anchors |
 | `/dimswap pvp\|access\|displayname <group> ...` | op (2) | Per-group PvP, access, display name |
+| `/dimswap editor` | op (4) | Open the in-game config editor (needs DimSwap on your client) |
 | `/dimswap who` | everyone | Players by group |
 | `/dimswap inv <player> <group> [inventory\|enderchest]` | op (2) | View and edit a group inventory |
 | `/dimswap confirm` / `cancel` | — | Confirm or drop a destructive command |

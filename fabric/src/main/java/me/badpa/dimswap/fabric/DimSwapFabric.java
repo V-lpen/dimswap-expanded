@@ -14,6 +14,17 @@ public final class DimSwapFabric implements ModInitializer {
     public void onInitialize() {
         DimSwap.init(new FabricPlatform());
 
+        // In-game editor payloads; clients without DimSwap simply don't have them.
+        net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry.playS2C().register(
+                me.badpa.dimswap.editor.EditorPacket.S2C, me.badpa.dimswap.editor.EditorPacket.S2C_CODEC);
+        net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry.playC2S().register(
+                me.badpa.dimswap.editor.EditorPacket.C2S, me.badpa.dimswap.editor.EditorPacket.C2S_CODEC);
+        net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.registerGlobalReceiver(
+                me.badpa.dimswap.editor.EditorPacket.C2S, (payload, context) ->
+                        me.badpa.dimswap.editor.EditorSessions.receive(context.player(), payload));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
+                me.badpa.dimswap.editor.EditorSessions.forget(handler.getPlayer()));
+
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, env) ->
                 DimSwap.registerCommands(dispatcher));
 

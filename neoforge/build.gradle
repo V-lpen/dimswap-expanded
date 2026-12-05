@@ -22,6 +22,8 @@ neoForge {
         client {
             client()
             gameDirectory = project.file('run-client')
+            // ./gradlew :neoforge:runClient -PquickJoin joins the dev server (neoforge/run) straight away
+            if (project.hasProperty('quickJoin')) programArguments.addAll('--quickPlayMultiplayer', 'localhost:25565')
         }
     }
 
