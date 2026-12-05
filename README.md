@@ -25,7 +25,7 @@ DimSwap saves the player's full state right before a cross-group dimension chang
 - **Carry On** (optional dep): the block/entity a player is holding is group-scoped too, so you can't carry a chest of loot from Survival into Creative and back to duplicate it
 - **Advancement lock** — nothing can be earned while a player is in a non-overworld group (on by default), so a creative world cannot feed progress or recipes into survival
 - **Per-group world border** — each group has its own border, shared by its dimensions, with an optional preset
-- **LuckPerms** (optional) — every command has a `dimswap.*` node; unset nodes fall back to the normal op levels. The `dimswap:group` context sets any permission per group
+- **LuckPerms** (optional) — every command has a `dimswap.*` node; unset nodes fall back to the normal op levels. The `dimswap:group` context (LuckPerms) or `dimswap_group` rank condition (FTB Ranks) sets any permission per group
 - **Configurable**: which fields to swap, how dimensions are grouped, what commands to expose
 - **Atomic & defensive**: failed save/restore wipes state defensively to prevent leaks; per-player NBT keeps snapshots scoped
 - **Custom aliases**: define `/creative` and `/survival` (or any name) as one-shot teleport-and-swap commands
@@ -396,6 +396,21 @@ DimSwap gives LuckPerms a context, `dimswap:group`, set to the group of the dime
 ```
 
 The context updates the moment a player changes group, and the command list they see is resent then, so commands they lose disappear from their tab-complete. LuckPerms' own `world` context (the exact dimension) still works alongside it.
+
+### Permissions per group (FTB Ranks)
+
+With [FTB Ranks](https://www.curseforge.com/minecraft/mc-mods/ftb-ranks-forge) installed, DimSwap adds a rank condition, `dimswap_group`: the rank is only active while the player is in that group. Everything the rank sets (DimSwap's nodes or another mod's) then applies in that group only.
+
+```
+/ftbranks create creative_limits 100
+/ftbranks node add creative_limits dimswap.command.who false
+/ftbranks condition creative_limits {type:"dimswap_group",group:"creative"}
+/ftbranks add Steve creative_limits
+```
+
+Or in `ranks.snbt`: `condition: { type: "dimswap_group", group: "creative" }`.
+
+DimSwap's own nodes (`dimswap.command.*`, `dimswap.alias.*`, …) are read from FTB Ranks too. LuckPerms and FTB Ranks are alternatives (both want to be the server's permission handler); if both are installed, LuckPerms decides first.
 
 ## Safety checks
 

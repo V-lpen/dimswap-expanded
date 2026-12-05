@@ -187,6 +187,14 @@ public final class SelfTest {
             go(bot, server.getLevel(botWas));
         }
 
+        // ── FTB Ranks dimswap_group condition (only when FTB Ranks is loaded) ──
+        if (me.badpa.dimswap.perm.FtbRanksCompat.loaded()) {
+            ResourceKey<Level> botWas = bot.level().dimension();
+            go(bot, over);
+            FtbRanksCheck.run(bot, () -> go(bot, lvlA), () -> go(bot, over));
+            go(bot, server.getLevel(botWas));
+        }
+
         // ── advancement lock ─────────────────────────────────────────────────
         AdvancementHolder adv = server.getAdvancements().get(ResourceLocation.parse("minecraft:story/root"));
         check("advancement found", adv != null);
@@ -434,6 +442,32 @@ public final class SelfTest {
             } finally {
                 user.data().clear(n -> n.getKey().equals(node));
                 lp.getUserManager().saveUser(user).join();
+            }
+        }
+    }
+
+    /** FTB Ranks types live here so they only load when FTB Ranks is installed. */
+    private static final class FtbRanksCheck {
+        static void run(ServerPlayer bot, Runnable toSelftest, Runnable toDefault) throws Exception {
+            var mgr = dev.ftb.mods.ftbranks.api.FTBRanksAPI.manager();
+            String node = "dimswap.selftest.node";
+            var rank = mgr.createRank("dimswap_selftest", "DimSwap selftest", 500);
+            try {
+                var tag = new dev.ftb.mods.ftblibrary.snbt.SNBTCompoundTag();
+                tag.putString("type", me.badpa.dimswap.perm.FtbRanksCompat.CONDITION);
+                tag.putString("group", "selftest");
+                rank.setCondition(mgr.createCondition(rank, tag));
+                rank.setPermission(node, dev.ftb.mods.ftbranks.api.PermissionValue.parse("false"));
+                rank.add(bot.getGameProfile());
+                check("FTB Ranks: condition type registered", me.badpa.dimswap.perm.FtbRanksCompat.CONDITION.equals(rank.getCondition().getType()));
+                check("FTB Ranks: rank inactive in the default group", !rank.isActive(bot) && me.badpa.dimswap.perm.Perms.explicit(bot, node) == null);
+                toSelftest.run();
+                check("FTB Ranks: rank active in the selftest group", rank.isActive(bot));
+                check("FTB Ranks: node denied in the selftest group", Boolean.FALSE.equals(me.badpa.dimswap.perm.Perms.explicit(bot, node)));
+                toDefault.run();
+                check("FTB Ranks: node unset again back in default", me.badpa.dimswap.perm.Perms.explicit(bot, node) == null);
+            } finally {
+                mgr.deleteRank("dimswap_selftest");
             }
         }
     }

@@ -39,6 +39,7 @@ public final class DimSwap {
     public static void init(Platform platform) {
         Platform.set(platform);
         Config.load();
+        me.badpa.dimswap.perm.FtbRanksCompat.init();
 
         carryOnLoaded = platform.isModLoaded("carryon");
         LOGGER.info("Carry On detected: {} (carried blocks/entities {} be group-scoped)",

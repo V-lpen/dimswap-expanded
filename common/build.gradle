@@ -18,6 +18,10 @@ neoForge {
 }
 
 dependencies {
+    // optional: FTB Ranks rank condition and nodes, reached only when FTB Ranks is loaded
+    compileOnly("dev.ftb.mods:ftb-ranks-neoforge:2101.1.5") { transitive = false }
+    compileOnly("dev.ftb.mods:ftb-library-neoforge:2101.1.12") { transitive = false }
+    compileOnly("dev.architectury:architectury-neoforge:13.0.8") { transitive = false }
     compileOnly "net.luckperms:api:5.4" // optional: dimswap:group context, reached only when LuckPerms is loaded
     compileOnly "net.fabricmc:sponge-mixin:${sponge_mixin_version}"
     compileOnly "io.github.llamalad7:mixinextras-common:${mixinextras_version}"

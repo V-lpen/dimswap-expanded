@@ -106,7 +106,8 @@ function join(username) {
     const world = (p) => { const ws = p.worldState || p; const w = ws.name || ws.worldName; if (w) bot.worldName = w.replace(/^minecraft:/, ''); };
     bot._client.on('login', world);
     bot._client.on('respawn', world);
-    bot.once('spawn', () => resolve(bot));
+    const timer = setTimeout(() => { bot.end(); reject(new Error(username + ' did not finish logging in within 60 s')); }, 60000);
+    bot.once('spawn', () => { clearTimeout(timer); resolve(bot); });
     bot.once('kicked', (r) => reject(new Error(username + ' kicked: ' + JSON.stringify(r))));
     bot.once('error', reject);
   });
@@ -268,10 +269,12 @@ async function run() {
     }
   }
 
-  // ── LuckPerms context dimswap:group (only when LuckPerms is in run/mods) ──
-  if (process.env.LUCKPERMS) {
+  // ── per-group permissions: Bob loses /dimswap who in creative only ──
+  // LUCKPERMS=1: LuckPerms context dimswap:group; FTBRANKS=1: FTB Ranks condition dimswap_group
+  const permScenario = async (label, setup, cleanup) => {
     if (dim(bob) !== 'overworld') { bob.chat('/survival'); await until(() => dim(bob) === 'overworld'); }
-    await console_('lp user Bob permission set dimswap.command.who false dimswap:group=creative', 2500);
+    for (const c of setup) await console_(c, 1200);
+    await sleep(1500);
     const whoWorks = async () => {
       const k = bob.msgs.length;
       bob.chat('/dimswap who');
@@ -281,18 +284,31 @@ async function run() {
       return { ok: /Bob/.test(out) && !/Unknown|incomplete|permission/i.test(out), out };
     };
     let r = await whoWorks();
-    check('LuckPerms: /dimswap who allowed in default', r.ok, r.out);
+    check(`${label}: /dimswap who allowed in default`, r.ok, r.out);
     bob.chat('/creative');
     await until(() => dim(bob) === 'dimswap:cre');
     await sleep(1000);
     r = await whoWorks();
-    check('LuckPerms: /dimswap who denied in creative (dimswap:group=creative)', !r.ok, r.out);
+    check(`${label}: /dimswap who denied in creative`, !r.ok, r.out);
     bob.chat('/survival');
     await until(() => dim(bob) === 'overworld');
     await sleep(1000);
     r = await whoWorks();
-    check('LuckPerms: /dimswap who allowed again back in default', r.ok, r.out);
-    await console_('lp user Bob permission unset dimswap.command.who dimswap:group=creative', 1500);
+    check(`${label}: /dimswap who allowed again back in default`, r.ok, r.out);
+    for (const c of cleanup) await console_(c, 800);
+  };
+  if (process.env.LUCKPERMS) {
+    await permScenario('LuckPerms',
+      ['lp user Bob permission set dimswap.command.who false dimswap:group=creative'],
+      ['lp user Bob permission unset dimswap.command.who dimswap:group=creative']);
+  }
+  if (process.env.FTBRANKS) {
+    await permScenario('FTB Ranks', [
+      'ftbranks create creative_limits 100',
+      'ftbranks node add creative_limits dimswap.command.who false',
+      'ftbranks condition creative_limits {type:"dimswap_group",group:"creative"}',
+      'ftbranks add Bob creative_limits',
+    ], ['ftbranks delete creative_limits']);
   }
 
   // ── confirmations ──

@@ -10,7 +10,7 @@ import java.lang.reflect.Method;
 import java.util.UUID;
 
 /**
- * Command permissions: LuckPerms when it is installed, vanilla op levels otherwise.
+ * Command permissions: LuckPerms or FTB Ranks when installed, vanilla op levels otherwise.
  *
  * <p>A player's LuckPerms value for a node wins when it is explicitly set (true or false).
  * When the node is undefined for them, or LuckPerms isn't installed, or the command source
@@ -32,8 +32,8 @@ public final class Perms {
     /** @return true if {@code src} may use the command guarded by {@code node}; {@code opLevel} is the fallback. */
     public static boolean check(CommandSourceStack src, String node, int opLevel) {
         ServerPlayer player = src.getPlayer();
-        if (player != null && luckPermsAvailable()) {
-            Boolean r = lookup(player.getUUID(), node);
+        if (player != null) {
+            Boolean r = explicit(player, node);
             if (r != null) return r;
         }
         return src.hasPermission(Math.max(0, Math.min(4, opLevel)));
@@ -41,11 +41,19 @@ public final class Perms {
 
     /** Same as {@link #check(CommandSourceStack, String, int)} for a player. */
     public static boolean check(ServerPlayer player, String node, int opLevel) {
+        Boolean r = explicit(player, node);
+        if (r != null) return r;
+        return player.hasPermissions(Math.max(0, Math.min(4, opLevel)));
+    }
+
+    /** A value explicitly set for the player: LuckPerms first, then FTB Ranks; null when neither sets it. */
+    @Nullable
+    public static Boolean explicit(ServerPlayer player, String node) {
         if (luckPermsAvailable()) {
             Boolean r = lookup(player.getUUID(), node);
             if (r != null) return r;
         }
-        return player.hasPermissions(Math.max(0, Math.min(4, opLevel)));
+        return FtbRanksCompat.lookup(player, node);
     }
 
     /** Result for a player ignoring op levels: true/false if LuckPerms has a value, else null. */
