@@ -6,6 +6,8 @@ Multiverse-style features (see MULTIVERSE-COMPARISON.md for what was picked).
 
 ### Added
 
+- LuckPerms context `dimswap:group`: grant or deny any permission per group (`/lp ... permission set <node> false dimswap:group=<group>`). The player's command list is resent on every group change.
+
 - `/dimswap world import <name> <group> <type> <folder>`: turn an existing world folder into a new world, live.
 - `/dimswap world unload|load <name>`: take a created world off the server and back; unloaded worlds stay unloaded across restarts.
 - `/dimswap world info [dim]` and `/dimswap who`.
