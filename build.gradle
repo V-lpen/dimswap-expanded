@@ -16,6 +16,8 @@ subprojects {
         maven { url = 'https://maven.fabricmc.net/' }
         maven { url = 'https://maven.neoforged.net/releases' }
         maven { url = 'https://maven.theillusivec4.top/' }
+        maven { url = 'https://maven.ftb.dev/releases' }
+        maven { url = 'https://maven.architectury.dev/' }
     }
 
     tasks.withType(JavaCompile).configureEach {

@@ -6,6 +6,7 @@ Multiverse-style features (see MULTIVERSE-COMPARISON.md for what was picked).
 
 ### Added
 
+- FTB Ranks rank condition `dimswap_group` (rank active only in that group), and `dimswap.*` nodes read from FTB Ranks when LuckPerms doesn't set them.
 - LuckPerms context `dimswap:group`: grant or deny any permission per group (`/lp ... permission set <node> false dimswap:group=<group>`). The player's command list is resent on every group change.
 
 - `/dimswap world import <name> <group> <type> <folder>`: turn an existing world folder into a new world, live.
