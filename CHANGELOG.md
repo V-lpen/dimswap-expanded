@@ -7,9 +7,11 @@ Multiverse-style features (see MULTIVERSE-COMPARISON.md for what was picked).
 ### Fixed
 
 - Curios: curios swapped out by a group change now unequip properly and the client is resynced at once. Before, client-side curio effects (e.g. night vision goggles) stayed until the Curios screen was opened (upstream DimSwap issue #4).
+- Deleting or unloading a world could hang the server (watchdog) when a queued task for that world was still waiting; queued tasks now run before the world closes.
 
 ### Added
 
+- `"axiomUseInCreative"` (default false): non-op players in creative mode get full Axiom, like WorldEdit's `use-in-creative`.
 - FTB Ranks rank condition `dimswap_group` (rank active only in that group), and `dimswap.*` nodes read from FTB Ranks when LuckPerms doesn't set them.
 - LuckPerms context `dimswap:group`: grant or deny any permission per group (`/lp ... permission set <node> false dimswap:group=<group>`). The player's command list is resent on every group change.
 

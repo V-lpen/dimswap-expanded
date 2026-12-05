@@ -198,6 +198,27 @@ public final class SelfTest {
             go(bot, server.getLevel(botWas));
         }
 
+        // ── Axiom use-in-creative (only when Axiom is loaded) ──
+        if (me.badpa.dimswap.platform.Platform.get().isModLoaded("axiom")) {
+            java.lang.reflect.Method axiomIsOp = null;
+            for (var m : Class.forName("com.moulberry.axiom.AxiomServer").getDeclaredMethods()) {
+                if (m.getName().equals("isOp") && m.getParameterCount() == 1) axiomIsOp = m;
+            }
+            check("Axiom: isOp found", axiomIsOp != null);
+            if (axiomIsOp != null) {
+                axiomIsOp.setAccessible(true);
+                var mode = bot.gameMode.getGameModeForPlayer();
+                bot.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+                check("Axiom: non-op in creative is not op by default", !(Boolean) axiomIsOp.invoke(null, bot));
+                cfg(r -> r.addProperty("axiomUseInCreative", true));
+                check("Axiom: axiomUseInCreative gives a creative non-op full Axiom", (Boolean) axiomIsOp.invoke(null, bot));
+                bot.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                check("Axiom: but not in survival", !(Boolean) axiomIsOp.invoke(null, bot));
+                cfg(r -> r.remove("axiomUseInCreative"));
+                bot.setGameMode(mode);
+            }
+        }
+
         // ── advancement lock ─────────────────────────────────────────────────
         AdvancementHolder adv = server.getAdvancements().get(ResourceLocation.parse("minecraft:story/root"));
         check("advancement found", adv != null);

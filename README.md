@@ -412,6 +412,16 @@ Or in `ranks.snbt`: `condition: { type: "dimswap_group", group: "creative" }`.
 
 DimSwap's own nodes (`dimswap.command.*`, `dimswap.alias.*`, …) are read from FTB Ranks too. LuckPerms and FTB Ranks are alternatives (both want to be the server's permission handler); if both are installed, LuckPerms decides first.
 
+## Axiom in creative (optional)
+
+Axiom's server side only gives its full tool set to ops (level 2) or to players with `axiom.*` permission nodes. WorldEdit has `use-in-creative` in `worldedit.properties`, which lets any creative-mode player use it. Axiom has no such option, so DimSwap adds one in `dimswap.json` (top level, default `false`):
+
+```json
+"axiomUseInCreative": true
+```
+
+While it's on, a non-op player in creative mode is treated as op by Axiom. Axiom re-checks this every tick, so leaving creative (for example by swapping to a survival group) takes the tools away at once. Without Axiom installed this does nothing. Tested with Axiom 6.1.3 (1.21.1 Fabric, and NeoForge through Sinytra Connector).
+
 ## Safety checks
 
 - A bad `dimswap.json` (also from the web editor) is rejected or ignored instead of resetting every group to `default`: `/dimswap reload` keeps the previous settings and logs the error, the editor refuses to save it.

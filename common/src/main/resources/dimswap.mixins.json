@@ -4,6 +4,7 @@
   "package": "me.badpa.dimswap.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "AxiomServerMixin",
     "DelegateBorderListenerAccessor",
     "DerivedLevelDataMixin",
     "EndPortalBlockMixin",

@@ -27,6 +27,7 @@ import java.util.Set;
  * "displayNames":  { "creative": "&amp;bCreative" }
  * "chatPrefix":    true
  * "requireConfirm": true
+ * "axiomUseInCreative": false     (Axiom: non-op players in creative mode get full Axiom, like WorldEdit's use-in-creative)
  * "spawnCommand":  false
  * "signs":         true
  * "groupPortals":  { "creative": { "nether": "...", "end": "...", "overworld": "...", "netherScale": 8 } }
@@ -49,6 +50,7 @@ public final class GroupExtras {
     final Map<String, Double> netherScale = new HashMap<>();
     boolean chatPrefix = true;
     boolean requireConfirm = true;
+    boolean axiomUseInCreative = false;
     boolean spawnCommand = false;
     boolean signs = true;
 
@@ -106,6 +108,7 @@ public final class GroupExtras {
         }
         if (root.has("chatPrefix")) e.chatPrefix = root.get("chatPrefix").getAsBoolean();
         if (root.has("requireConfirm")) e.requireConfirm = root.get("requireConfirm").getAsBoolean();
+        if (root.has("axiomUseInCreative")) e.axiomUseInCreative = root.get("axiomUseInCreative").getAsBoolean();
         if (root.has("spawnCommand")) e.spawnCommand = root.get("spawnCommand").getAsBoolean();
         if (root.has("signs")) e.signs = root.get("signs").getAsBoolean();
         return e;
@@ -123,6 +126,8 @@ public final class GroupExtras {
 
     public static boolean chatPrefix() { return current.chatPrefix; }
     public static boolean requireConfirm() { return current.requireConfirm; }
+
+    public static boolean axiomUseInCreative() { return current.axiomUseInCreative; }
     public static boolean spawnCommand() { return current.spawnCommand; }
     public static boolean signs() { return current.signs; }
 
