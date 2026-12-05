@@ -6,3 +6,5 @@ run-client/
 *.iml
 bin/
 out/
+clienttest/node_modules/
+clienttest/mods-relics/

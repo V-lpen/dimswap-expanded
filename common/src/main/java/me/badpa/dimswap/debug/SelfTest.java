@@ -158,6 +158,27 @@ public final class SelfTest {
             }
         }
 
+        // ── Relics in a Curios slot stays with its group (only when both mods are loaded) ──
+        var belt = ResourceLocation.parse("relics:hunting_belt");
+        for (me.badpa.dimswap.compat.SlotCompat sc : me.badpa.dimswap.platform.Platform.get().slotCompats()) {
+            if (!"curios".equalsIgnoreCase(sc.tagKey()) || !sc.enabled(Config.saveForGroup("default"))
+                    || !net.minecraft.core.registries.BuiltInRegistries.ITEM.containsKey(belt)) continue;
+            go(bot, over);
+            server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(),
+                    "curios replace belt 0 SelfTestBot with relics:hunting_belt");
+            java.util.function.BooleanSupplier hasBelt = () -> {
+                net.minecraft.nbt.Tag t = sc.save(bot);
+                return t != null && t.toString().contains("relics:hunting_belt");
+            };
+            check("Relics: belt equipped in Curios slot", hasBelt.getAsBoolean());
+            go(bot, lvlA);
+            check("Relics: belt not carried into another group", !hasBelt.getAsBoolean());
+            go(bot, over);
+            check("Relics: belt back in its own group", hasBelt.getAsBoolean());
+            sc.clear(bot);
+            go(bot, lvlA);
+        }
+
         // ── advancement lock ─────────────────────────────────────────────────
         AdvancementHolder adv = server.getAdvancements().get(Identifier.parse("minecraft:story/root"));
         check("advancement found", adv != null);
@@ -384,7 +405,7 @@ public final class SelfTest {
     }
 
     /** A connection that goes nowhere: every packet is dropped. */
-    private static final class DummyConnection extends Connection {
+    public static final class DummyConnection extends Connection {
         DummyConnection() { super(PacketFlow.SERVERBOUND); }
 
         @Override public void send(Packet<?> packet) {}
