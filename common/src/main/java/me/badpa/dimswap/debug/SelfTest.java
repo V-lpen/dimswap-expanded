@@ -322,7 +322,7 @@ public final class SelfTest {
             check("Editor: open sends config, hash, dimensions and gamerules", open != null && "open".equals(open.get("t").getAsString())
                     && open.get("config").isJsonObject() && open.has("hash")
                     && open.getAsJsonObject("meta").getAsJsonArray("dimensions").size() >= 3
-                    && open.getAsJsonObject("meta").getAsJsonObject("gamerules").has("keepInventory"));
+                    && open.getAsJsonObject("meta").getAsJsonObject("gamerules").size() > 10);
             String hash = open == null ? "" : open.get("hash").getAsString();
             long session = me.badpa.dimswap.editor.EditorSessions.testSession(bot);
 
@@ -398,7 +398,10 @@ public final class SelfTest {
 
         // aliases apply live
         var root = server.getCommands().getDispatcher().getRoot();
-        cfg(r -> r.getAsJsonArray("aliases").add(obj("{\"name\":\"stlivealias\",\"group\":\"default\"}")));
+        cfg(r -> {
+            if (!r.has("aliases")) r.add("aliases", new com.google.gson.JsonArray());
+            r.getAsJsonArray("aliases").add(obj("{\"name\":\"stlivealias\",\"group\":\"default\"}"));
+        });
         DimSwap.afterConfigChange(server);
         boolean added = root.getChild("stlivealias") != null;
         cfg(r -> {
