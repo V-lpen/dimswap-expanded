@@ -163,6 +163,12 @@ async function run() {
   alice.chat('/dimswap who');
   check('/dimswap who lists Bob under creative', await until(() => said(alice, /Bob/, n), 3000), alice.msgs.slice(n).join(' | '));
 
+  // ── in-game editor without DimSwap on the client ──
+  n = alice.msgs.length;
+  alice.chat('/dimswap editor');
+  check('/dimswap editor tells a vanilla client to install DimSwap', await until(() => said(alice, /needs DimSwap installed on your client/i, n), 3000),
+    alice.msgs.slice(n).join(' | '));
+
   // ── group PvP off ──
   alice.chat('/creative');
   await until(() => dim(alice) === 'dimswap:cre');

@@ -7,7 +7,10 @@
   "authors": ["${mod_authors}"],
   "license": "${mod_license}",
   "environment": "*",
-  "entrypoints": { "main": ["me.badpa.dimswap.fabric.DimSwapFabric"] },
+  "entrypoints": {
+    "main": ["me.badpa.dimswap.fabric.DimSwapFabric"],
+    "client": ["me.badpa.dimswap.fabric.DimSwapFabricClient"]
+  },
   "mixins": ["dimswap.mixins.json"],
   "depends": {
     "fabricloader": ">=0.16",

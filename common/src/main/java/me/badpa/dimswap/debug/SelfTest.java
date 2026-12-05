@@ -190,6 +190,8 @@ public final class SelfTest {
             go(bot, server.getLevel(botWas));
         }
 
+        testEditor(server, bot);
+
         // ── Axiom use-in-creative (only when Axiom is loaded) ──
         if (me.badpa.dimswap.platform.Platform.get().isModLoaded("axiom")) {
             java.lang.reflect.Method axiomIsOp = null;
@@ -276,6 +278,131 @@ public final class SelfTest {
         check("reserved group name skipped", !Config.groups().containsKey("ReturnContext") && Config.groups().containsKey("ok"));
 
         return bot;
+    }
+
+    /** In-game editor, server side: chunking, sessions, permission, save, validation, conflicts. */
+    private static void testEditor(MinecraftServer server, ServerPlayer bot) throws Exception {
+        // chunking
+        String big = "{\"t\":\"x\",\"pad\":\"" + "é".repeat(40_000) + "\"}";
+        var parts = me.badpa.dimswap.editor.EditorWire.split(7, false, big);
+        var asm = new me.badpa.dimswap.editor.EditorWire.Assembler();
+        String back = null;
+        for (var p : parts) back = asm.accept(p);
+        check("Editor: a large message splits into chunks under 32 KiB and comes back whole",
+                parts.size() > 2 && parts.stream().allMatch(p -> p.data().length <= 30_000) && big.equals(back));
+        boolean outOfOrder = false;
+        try {
+            asm.accept(parts.get(1));
+        } catch (IllegalArgumentException e) {
+            outOfOrder = true;
+        }
+        check("Editor: a chunk out of order is refused", outOfOrder);
+        boolean tooBig = false;
+        try {
+            me.badpa.dimswap.editor.EditorWire.split(1, false, "x".repeat(me.badpa.dimswap.editor.EditorWire.MAX_MESSAGE + 1));
+        } catch (IllegalArgumentException e) {
+            tooBig = true;
+        }
+        check("Editor: messages over 1 MiB are refused", tooBig);
+
+        java.util.List<com.google.gson.JsonObject> got = new java.util.ArrayList<>();
+        me.badpa.dimswap.editor.EditorSessions.testSink = (p, m) -> got.add(m);
+        server.getPlayerList().op(new net.minecraft.server.players.NameAndId(bot.getGameProfile()));
+        try {
+            me.badpa.dimswap.editor.EditorSessions.open(bot);
+            com.google.gson.JsonObject open = got.isEmpty() ? null : got.get(got.size() - 1);
+            check("Editor: open sends config, hash, dimensions and gamerules", open != null && "open".equals(open.get("t").getAsString())
+                    && open.get("config").isJsonObject() && open.has("hash")
+                    && open.getAsJsonObject("meta").getAsJsonArray("dimensions").size() >= 3
+                    && open.getAsJsonObject("meta").getAsJsonObject("gamerules").size() > 10);
+            String hash = open == null ? "" : open.get("hash").getAsString();
+            long session = me.badpa.dimswap.editor.EditorSessions.testSession(bot);
+
+            // a packet from another session is refused
+            got.clear();
+            me.badpa.dimswap.editor.EditorSessions.receive(bot, me.badpa.dimswap.editor.EditorWire.split(session + 1, false, "{\"t\":\"players\"}").get(0));
+            check("Editor: a packet with the wrong session id is refused", got.size() == 1 && "closed".equals(got.get(0).get("t").getAsString()));
+
+            // a whole message over the wire (chunk -> handler)
+            got.clear();
+            me.badpa.dimswap.editor.EditorSessions.receive(bot, me.badpa.dimswap.editor.EditorWire.split(session, false, "{\"t\":\"players\"}").get(0));
+            check("Editor: players request answered", got.size() == 1 && "players".equals(got.get(0).get("t").getAsString())
+                    && got.get(0).getAsJsonArray("players").size() >= 1);
+
+            // valid save
+            com.google.gson.JsonObject cfgNow = com.google.gson.JsonParser.parseString(Config.readRaw()).getAsJsonObject();
+            boolean prefixBefore = me.badpa.dimswap.config.GroupExtras.chatPrefix();
+            cfgNow.addProperty("chatPrefix", !prefixBefore);
+            cfgNow.addProperty("selftestUnknownKey", "kept");
+            got.clear();
+            com.google.gson.JsonObject save = new com.google.gson.JsonObject();
+            save.addProperty("t", "save");
+            save.addProperty("base", hash);
+            save.add("config", cfgNow);
+            me.badpa.dimswap.editor.EditorSessions.testHandle(bot, save);
+            com.google.gson.JsonObject r = got.isEmpty() ? new com.google.gson.JsonObject() : got.get(0);
+            check("Editor: a valid save is applied at once", r.has("ok") && r.get("ok").getAsBoolean()
+                    && me.badpa.dimswap.config.GroupExtras.chatPrefix() == !prefixBefore
+                    && Config.readRaw().contains("selftestUnknownKey")
+                    && java.nio.file.Files.exists(Config.path().resolveSibling("dimswap.json.bak")));
+            String newHash = r.has("hash") ? r.get("hash").getAsString() : "";
+
+            // too fast
+            got.clear();
+            me.badpa.dimswap.editor.EditorSessions.testHandle(bot, save);
+            check("Editor: saving twice within a second is refused", got.size() == 1 && !got.get(0).get("ok").getAsBoolean()
+                    && got.get(0).get("error").getAsString().contains("fast"));
+            Thread.sleep(1100);
+
+            // stale base hash -> conflict, nothing written
+            got.clear();
+            com.google.gson.JsonObject stale = save.deepCopy();
+            stale.addProperty("base", hash);
+            stale.getAsJsonObject("config").addProperty("chatPrefix", prefixBefore);
+            me.badpa.dimswap.editor.EditorSessions.testHandle(bot, stale);
+            check("Editor: a save based on an old config is a conflict and changes nothing", got.size() == 1 && got.get(0).has("conflict")
+                    && me.badpa.dimswap.config.GroupExtras.chatPrefix() == !prefixBefore);
+            Thread.sleep(1100);
+
+            // invalid config -> error, nothing written
+            got.clear();
+            com.google.gson.JsonObject bad = save.deepCopy();
+            bad.addProperty("base", newHash);
+            bad.getAsJsonObject("config").add("groups", new com.google.gson.JsonArray());
+            String before = Config.readRaw();
+            me.badpa.dimswap.editor.EditorSessions.testHandle(bot, bad);
+            check("Editor: an invalid config is refused and the file is unchanged", got.size() == 1 && !got.get(0).get("ok").getAsBoolean()
+                    && got.get(0).has("error") && before.equals(Config.readRaw()));
+            Thread.sleep(1100);
+
+            // permission lost mid-session
+            server.getPlayerList().deop(new net.minecraft.server.players.NameAndId(bot.getGameProfile()));
+            got.clear();
+            me.badpa.dimswap.editor.EditorSessions.receive(bot, me.badpa.dimswap.editor.EditorWire.split(session, false, "{\"t\":\"players\"}").get(0));
+            check("Editor: losing permission ends the session", got.size() == 1 && "closed".equals(got.get(0).get("t").getAsString())
+                    && me.badpa.dimswap.editor.EditorSessions.testSession(bot) == 0);
+        } finally {
+            me.badpa.dimswap.editor.EditorSessions.testSink = null;
+            server.getPlayerList().deop(new net.minecraft.server.players.NameAndId(bot.getGameProfile()));
+            cfg(r -> { r.remove("selftestUnknownKey"); r.remove("chatPrefix"); });
+        }
+        check("Editor: a client without DimSwap is detected", !me.badpa.dimswap.editor.EditorSessions.clientHasEditor(bot));
+
+        // aliases apply live
+        var root = server.getCommands().getDispatcher().getRoot();
+        cfg(r -> {
+            if (!r.has("aliases")) r.add("aliases", new com.google.gson.JsonArray());
+            r.getAsJsonArray("aliases").add(obj("{\"name\":\"stlivealias\",\"group\":\"default\"}"));
+        });
+        DimSwap.afterConfigChange(server);
+        boolean added = root.getChild("stlivealias") != null;
+        cfg(r -> {
+            var a = r.getAsJsonArray("aliases");
+            for (int i = a.size() - 1; i >= 0; i--) if ("stlivealias".equals(a.get(i).getAsJsonObject().get("name").getAsString())) a.remove(i);
+        });
+        DimSwap.afterConfigChange(server);
+        check("Aliases: added and removed live, no restart", added && root.getChild("stlivealias") == null
+                && root.getChild("dimswap") != null);
     }
 
     private static void cfg(java.util.function.Consumer<com.google.gson.JsonObject> edit) throws java.io.IOException {

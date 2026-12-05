@@ -54,7 +54,7 @@ Multiverse has none of these, but DimSwap does: advancement lock, per-group time
 | I2 | Separate inventory per gamemode | Inside a group, creative and survival get different inventories | M || no |
 | I3 | View / edit a player's group inventory | `/mvinv view`: an admin GUI chest, offline players too | M || done (1.5.0) |
 | I4 | Give to an offline player's group inventory | | S || no |
-| I5 | Group management commands | create group, add/remove world, so you don't have to edit JSON. We already have a web editor. | S || no |
+| I5 | Group management commands | create group, add/remove world, so you don't have to edit JSON. Covered by the in-game editor (`/dimswap editor`). | S || done (editor) |
 | I6 | Bypass permission | Admins keep one inventory everywhere | S || no |
 | I7 | Max health / attributes sharing | | S || done (1.5.0) |
 | I8 | Group conflict check | Warn when a dimension is in two groups | S || no |

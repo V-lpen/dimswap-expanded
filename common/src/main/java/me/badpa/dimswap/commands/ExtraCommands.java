@@ -31,7 +31,7 @@ import java.util.Map;
  *   <li>{@code /dimswap world create <name> <group> [flat|normal] [gamemode]}, {@code delete <name>}, {@code list}</li>
  *   <li>{@code /dimswap gamerule <group> [<rule> [<value>|reset]]}</li>
  *   <li>{@code /dimswap difficulty <group> [<difficulty>|reset]}</li>
- *   <li>{@code /dimswap editor [stop]} — embedded web config editor</li>
+ *   <li>{@code /dimswap editor} — in-game config editor (needs DimSwap on the client)</li>
  * </ul>
  */
 public final class ExtraCommands {
@@ -84,8 +84,7 @@ public final class ExtraCommands {
                                         .executes(ExtraCommands::diffSet))))
                 .then(Commands.literal("editor")
                         .requires(src -> Perms.check(src, "dimswap.command.editor", 4))
-                        .executes(ExtraCommands::editorOpen)
-                        .then(Commands.literal("stop").executes(ExtraCommands::editorStop)))
+                        .executes(ExtraCommands::editorOpen))
                 .then(Commands.literal("advancements")
                         .requires(src -> Perms.check(src, "dimswap.command.advancements", 2))
                         .then(Commands.argument("group", StringArgumentType.word()).suggests(GROUPS)
@@ -222,42 +221,28 @@ public final class ExtraCommands {
         return 1;
     }
 
-    // ── Web editor ──────────────────────────────────────────────────────────
+    // ── In-game editor ──────────────────────────────────────────────────────
 
     private static int editorOpen(CommandContext<CommandSourceStack> ctx) {
-        MinecraftServer server = ctx.getSource().getServer();
-        String token;
-        try {
-            token = me.badpa.dimswap.editor.EditorServer.open(server);
-        } catch (IOException e) {
-            ctx.getSource().sendFailure(Component.literal("Could not start the editor on port " + Config.editorPort() + ": " + e.getMessage()));
+        net.minecraft.server.level.ServerPlayer player = ctx.getSource().getPlayer();
+        if (player == null) {
+            ctx.getSource().sendFailure(Component.literal("The DimSwap editor opens in the game: run /dimswap editor as a player."));
             return 0;
         }
-        String host = Config.editorPublicHost();
-        boolean guessed = false;
-        if (host.isBlank()) {
-            host = me.badpa.dimswap.editor.EditorServer.guessHost(server);
-            // Singleplayer's 127.0.0.1 is always right; a dedicated server's own
-            // address may be a private one that remote admins can't reach.
-            guessed = server.isDedicatedServer();
+        if (!me.badpa.dimswap.editor.EditorSessions.clientHasEditor(player)) {
+            String url = "https://modrinth.com/mod/dimswap";
+            ctx.getSource().sendFailure(Component.literal("The DimSwap editor needs DimSwap installed on your client too (same version as the server). Get it from ")
+                    .append(Component.literal(url).withStyle(st -> st.withColor(ChatFormatting.AQUA).withUnderlined(true)
+                            .withClickEvent(new net.minecraft.network.chat.ClickEvent.OpenUrl(java.net.URI.create(url)))))
+                    .append(Component.literal(". It isn't needed to join the server.")));
+            return 0;
         }
-        final boolean hostGuessed = guessed;
-        String url = "http://" + host + ":" + Config.editorPort() + "/#t=" + token;
-        ctx.getSource().sendSuccess(() -> Component.literal("DimSwap editor: ").withStyle(ChatFormatting.GOLD)
-                .append(Component.literal(url).withStyle(s -> {
-                    s = s.withColor(ChatFormatting.AQUA).withUnderlined(true);
-                    // "<server-ip>" isn't a valid URI; only make real addresses clickable.
-                    return s.withClickEvent(new net.minecraft.network.chat.ClickEvent.OpenUrl(java.net.URI.create(url)));
-                })), false);
-        ctx.getSource().sendSuccess(() -> Component.literal("Anyone with this link can edit the config. It expires after 30 minutes idle; running the command again replaces it."
-                + (hostGuessed ? " If this address doesn't work from outside, set \"editor\": {\"publicHost\": \"your.server.address\"} in the config." : ""))
-                .withStyle(ChatFormatting.GRAY), false);
-        return 1;
-    }
-
-    private static int editorStop(CommandContext<CommandSourceStack> ctx) {
-        me.badpa.dimswap.editor.EditorServer.close();
-        ctx.getSource().sendSuccess(() -> Component.literal("DimSwap editor stopped."), true);
+        try {
+            me.badpa.dimswap.editor.EditorSessions.open(player);
+        } catch (IOException e) {
+            ctx.getSource().sendFailure(Component.literal("Could not read the config: " + e.getMessage()));
+            return 0;
+        }
         return 1;
     }
 

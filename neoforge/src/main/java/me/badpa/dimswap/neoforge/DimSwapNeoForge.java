@@ -19,6 +19,23 @@ public final class DimSwapNeoForge {
     public DimSwapNeoForge(IEventBus modBus, ModContainer container) {
         DimSwap.init(new NeoForgePlatform(container));
         NeoForge.EVENT_BUS.register(this);
+        modBus.addListener(DimSwapNeoForge::registerPayloads);
+        if (net.neoforged.fml.loading.FMLEnvironment.getDist().isClient()) DimSwapNeoForgeClient.init();
+    }
+
+    /** In-game editor payloads, optional both ways so DimSwap is never needed to join. */
+    private static void registerPayloads(net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent event) {
+        var r = event.registrar("1").optional();
+        // Explicit lambdas: the client class is only loaded when a packet actually arrives on a client.
+        r.playToClient(me.badpa.dimswap.editor.EditorPacket.S2C, me.badpa.dimswap.editor.EditorPacket.S2C_CODEC,
+                (payload, ctx) -> DimSwapNeoForgeClient.receive(payload));
+        r.playToServer(me.badpa.dimswap.editor.EditorPacket.C2S, me.badpa.dimswap.editor.EditorPacket.C2S_CODEC,
+                (payload, ctx) -> me.badpa.dimswap.editor.EditorSessions.receive((ServerPlayer) ctx.player(), payload));
+    }
+
+    @SubscribeEvent
+    public void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p) me.badpa.dimswap.editor.EditorSessions.forget(p);
     }
 
     @SubscribeEvent

@@ -32,4 +32,14 @@ public final class FabricPlatform implements Platform {
     @Override public void fireLevelUnload(MinecraftServer server, ServerLevel level) {
         ServerLevelEvents.UNLOAD.invoker().onLevelUnload(server, level);
     }
+
+    @Override
+    public boolean canSend(net.minecraft.server.level.ServerPlayer player, net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type<?> type) {
+        return net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.canSend(player, type);
+    }
+
+    @Override
+    public void send(net.minecraft.server.level.ServerPlayer player, net.minecraft.network.protocol.common.custom.CustomPacketPayload payload) {
+        net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player, payload);
+    }
 }
