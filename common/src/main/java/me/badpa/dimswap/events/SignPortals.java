@@ -72,8 +72,13 @@ public final class SignPortals {
     /** @return true if this was a DimSwap sign (the click is consumed). */
     public static boolean use(ServerPlayer p, SignBlockEntity sign) {
         if (!GroupExtras.signs() || !sign.isWaxed()) return false;
-        SignText text = sign.getText(sign.isFacingFrontText(p));
-        if (!isHeader(text.getMessage(0, false).getString())) return false;
+        boolean front = sign.isFacingFrontText(p);
+        SignText text = sign.getText(front);
+        if (!isHeader(text.getMessage(0, false).getString())) {
+            // one-sided signs: clicking the blank back still works
+            text = sign.getText(!front);
+            if (!isHeader(text.getMessage(0, false).getString())) return false;
+        }
         long now = System.currentTimeMillis();
         Long last = cooldown.get(p.getUUID());
         if (last != null && now - last < 1000) return true;

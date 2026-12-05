@@ -302,7 +302,7 @@ Creating one needs `dimswap.sign.create` (op 2); the sign turns blue and is waxe
 /dimswap who                                             players by group
 ```
 
-- **PvP**: the group of the player being hit decides; groups without a setting use `pvp` from `server.properties`. (On 26.3 PvP is the `pvp` gamerule, so `/dimswap pvp` sets the group's gamerule.)
+- **PvP**: the group of the player being hit decides; groups without a setting use `pvp` from `server.properties`. (On 26.3 PvP is also the `pvp` gamerule, which DimSwap already keeps per group; `groupPvp` wins when both are set.)
 - **Access** is checked on every way into a group: aliases, `/dimswap go`, `/tp`, signs, portals. Refused players stay where they are. A player who logs in inside a group they may no longer enter is moved to the overworld group's spawn. `dimswap.access.bypass` (or op 4) always gets in.
 - **Display names** (with `&` colour codes) show before the player's name in chat (`"chatPrefix": false` to turn off), in the tab list, as an "Entering …" message and in `/dimswap who`.
 
