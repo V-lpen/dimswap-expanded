@@ -179,6 +179,14 @@ public final class SelfTest {
             go(bot, lvlA);
         }
 
+        // ── LuckPerms dimswap:group context (only when LuckPerms is loaded) ──
+        if (me.badpa.dimswap.platform.Platform.get().isModLoaded("luckperms")) {
+            ResourceKey<Level> botWas = bot.level().dimension();
+            go(bot, over);
+            LuckPermsCheck.run(bot, () -> go(bot, lvlA), () -> go(bot, over));
+            go(bot, server.getLevel(botWas));
+        }
+
         // ── advancement lock ─────────────────────────────────────────────────
         AdvancementHolder adv = server.getAdvancements().get(ResourceLocation.parse("minecraft:story/root"));
         check("advancement found", adv != null);
@@ -400,6 +408,34 @@ public final class SelfTest {
             if (!server.getPlayerList().getPlayers().contains(bot)) throw new RuntimeException(t);
         }
         return bot;
+    }
+
+    /** LuckPerms types live here so they only load when LuckPerms is installed. */
+    private static final class LuckPermsCheck {
+        static void run(ServerPlayer bot, Runnable toSelftest, Runnable toDefault) {
+            var lp = net.luckperms.api.LuckPermsProvider.get();
+            var user = lp.getUserManager().loadUser(bot.getUUID(), bot.getGameProfile().getName()).join();
+            String node = "dimswap.selftest.node";
+            user.data().add(net.luckperms.api.node.Node.builder(node).value(false)
+                    .withContext(me.badpa.dimswap.perm.GroupContext.KEY, "selftest").build());
+            lp.getUserManager().saveUser(user).join();
+            try {
+                me.badpa.dimswap.perm.GroupContext.changed(bot);
+                check("LuckPerms: node unset in the default group", me.badpa.dimswap.perm.Perms.luckPerms(bot, node) == null);
+                check("LuckPerms: player context has dimswap:group=default", lp.getContextManager().getContext(bot)
+                        .contains(me.badpa.dimswap.perm.GroupContext.KEY, "default"));
+                toSelftest.run();
+                check("LuckPerms: context follows the group change", lp.getContextManager().getContext(bot)
+                        .contains(me.badpa.dimswap.perm.GroupContext.KEY, "selftest"));
+                check("LuckPerms: node denied in the selftest group",
+                        Boolean.FALSE.equals(me.badpa.dimswap.perm.Perms.luckPerms(bot, node)));
+                toDefault.run();
+                check("LuckPerms: node unset again back in default", me.badpa.dimswap.perm.Perms.luckPerms(bot, node) == null);
+            } finally {
+                user.data().clear(n -> n.getKey().equals(node));
+                lp.getUserManager().saveUser(user).join();
+            }
+        }
     }
 
     /** A connection that goes nowhere: every packet is dropped. */

@@ -39,8 +39,6 @@ public final class Perms {
         return src.hasPermission(Math.max(0, Math.min(4, opLevel)));
     }
 
-    /** Result for a player ignoring op levels: true/false if LuckPerms has a value, else null. */
-    @Nullable
     /** Same as {@link #check(CommandSourceStack, String, int)} for a player. */
     public static boolean check(ServerPlayer player, String node, int opLevel) {
         if (luckPermsAvailable()) {
@@ -50,6 +48,8 @@ public final class Perms {
         return player.hasPermissions(Math.max(0, Math.min(4, opLevel)));
     }
 
+    /** Result for a player ignoring op levels: true/false if LuckPerms has a value, else null. */
+    @Nullable
     public static Boolean luckPerms(ServerPlayer player, String node) {
         return luckPermsAvailable() ? lookup(player.getUUID(), node) : null;
     }
