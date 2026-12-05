@@ -145,9 +145,7 @@ public final class Teleports {
         if (bypasses(p)) return null;
         String deny = a.denyMessage() != null ? a.denyMessage() : "You can't enter " + groupLabel(group) + ".";
         if (a.permission()) {
-            Boolean lp = Perms.luckPerms(p, "dimswap.access." + group);
-            boolean ok = lp != null ? lp : Perms.hasOp(p, a.permissionLevel());
-            if (!ok) return deny;
+            if (!Perms.check(p, "dimswap.access." + group, a.permissionLevel())) return deny;
         }
         if (!a.whitelist().isEmpty() && !a.whitelist().contains(p.getGameProfile().name().toLowerCase(Locale.ROOT))) {
             return deny;
@@ -163,8 +161,7 @@ public final class Teleports {
     }
 
     private static boolean bypasses(ServerPlayer p) {
-        Boolean lp = Perms.luckPerms(p, "dimswap.access.bypass");
-        return lp != null ? lp : Perms.hasOp(p, 4);
+        return Perms.check(p, "dimswap.access.bypass", 4);
     }
 
     /** Plain-text label of a group: its display name without colour codes, else its name. */

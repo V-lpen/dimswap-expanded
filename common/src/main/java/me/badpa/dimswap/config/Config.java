@@ -571,7 +571,8 @@ public final class Config {
         load();
     }
 
-    private static JsonObject child(JsonObject parent, String key) {
+    /** Get or create the object {@code parent.key}. */
+    public static JsonObject child(JsonObject parent, String key) {
         if (!parent.has(key) || !parent.get(key).isJsonObject()) parent.add(key, new JsonObject());
         return parent.getAsJsonObject(key);
     }

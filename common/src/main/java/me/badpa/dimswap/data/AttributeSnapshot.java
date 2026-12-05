@@ -42,8 +42,8 @@ public final class AttributeSnapshot {
         clampHealth(p);
     }
 
+    /** Apply a snapshot; the caller has already {@link #reset} the player (PlayerState.wipe). */
     public static void load(ServerPlayer p, Tag saved) {
-        reset(p);
         List<AttributeInstance.Packed> list = AttributeInstance.Packed.LIST_CODEC
                 .parse(p.registryAccess().createSerializationContext(NbtOps.INSTANCE), saved)
                 .result().orElse(List.of());
