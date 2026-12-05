@@ -268,6 +268,33 @@ async function run() {
     }
   }
 
+  // ── LuckPerms context dimswap:group (only when LuckPerms is in run/mods) ──
+  if (process.env.LUCKPERMS) {
+    if (dim(bob) !== 'overworld') { bob.chat('/survival'); await until(() => dim(bob) === 'overworld'); }
+    await console_('lp user Bob permission set dimswap.command.who false dimswap:group=creative', 2500);
+    const whoWorks = async () => {
+      const k = bob.msgs.length;
+      bob.chat('/dimswap who');
+      await until(() => bob.msgs.length > k, 3000);
+      await sleep(300);
+      const out = bob.msgs.slice(k).join(' | ');
+      return { ok: /Bob/.test(out) && !/Unknown|incomplete|permission/i.test(out), out };
+    };
+    let r = await whoWorks();
+    check('LuckPerms: /dimswap who allowed in default', r.ok, r.out);
+    bob.chat('/creative');
+    await until(() => dim(bob) === 'dimswap:cre');
+    await sleep(1000);
+    r = await whoWorks();
+    check('LuckPerms: /dimswap who denied in creative (dimswap:group=creative)', !r.ok, r.out);
+    bob.chat('/survival');
+    await until(() => dim(bob) === 'overworld');
+    await sleep(1000);
+    r = await whoWorks();
+    check('LuckPerms: /dimswap who allowed again back in default', r.ok, r.out);
+    await console_('lp user Bob permission unset dimswap.command.who dimswap:group=creative', 1500);
+  }
+
   // ── confirmations ──
   n = alice.msgs.length;
   alice.chat('/dimswap world delete cre_end');
