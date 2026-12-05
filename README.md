@@ -25,7 +25,7 @@ DimSwap saves the player's full state right before a cross-group dimension chang
 - **Carry On** (optional dep): the block/entity a player is holding is group-scoped too, so you can't carry a chest of loot from Survival into Creative and back to duplicate it
 - **Advancement lock** — nothing can be earned while a player is in a non-overworld group (on by default), so a creative world cannot feed progress or recipes into survival
 - **Per-group world border** — each group has its own border, shared by its dimensions, with an optional preset
-- **LuckPerms** (optional) — every command has a `dimswap.*` node; unset nodes fall back to the normal op levels
+- **LuckPerms** (optional) — every command has a `dimswap.*` node; unset nodes fall back to the normal op levels. The `dimswap:group` context sets any permission per group
 - **Configurable**: which fields to swap, how dimensions are grouped, what commands to expose
 - **Atomic & defensive**: failed save/restore wipes state defensively to prevent leaks; per-player NBT keeps snapshots scoped
 - **Custom aliases**: define `/creative` and `/survival` (or any name) as one-shot teleport-and-swap commands
