@@ -1,0 +1,14 @@
+# Client test (Mineflayer bots)
+
+Two real protocol clients, `Alice` (op) and `Bob`, join the NeoForge dev server (`neoforge/run`) and play through the player-facing features. Covered: group aliases and the inventory swap, the "Entering" message, display names in chat and the tab list, `who`, PvP per group, anchors and spawn, sign portals (create, deny, use), access rules, the inventory editor, confirmations, and nether and end portals inside a group's own copies.
+
+```
+cd clienttest && npm install && cd ..
+node clienttest/run.js neoforge
+```
+
+- **Requirements:** MC 1.21.1 (`main` branch) and Node 18+. The `neoforge/run/server.properties` file needs `online-mode=false`, `white-list=false` and `enforce-secure-profile=false`.
+- **Fresh world:** it wipes `neoforge/run/world`, writes its own `config/dimswap.json` and restores the old config afterwards. The server log goes to `clienttest/server-neoforge.log`.
+- **InvView:** put `inv_view-*-neoforge+1.21.1.jar` in `neoforge/run/mods` and run with `INVVIEW=1` to add the InvView handoff checks.
+- **Mods that need a client mod:** Relics, Curios and the like make the server refuse unmodded clients, so the bots can't join. Test those with the in-server self-test instead (`dimswap selftest`), which has Relics/Curios checks that run when those mods are loaded.
+- **26.3:** not supported until Mineflayer supports that protocol.

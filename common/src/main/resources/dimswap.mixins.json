@@ -21,6 +21,7 @@
     "ServerLevelClockMixin",
     "ServerLevelDifficultyMixin",
     "ServerPlayerMixin",
+    "SelfTestPacketMixin",
     "SignBlockEntityMixin",
     "SignBlockMixin",
     "TimeCommandMixin",
