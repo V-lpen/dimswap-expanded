@@ -2,7 +2,7 @@ package me.badpa.dimswap.mixin;
 
 import me.badpa.dimswap.debug.SelfTest;
 import net.minecraft.network.Connection;
-import net.minecraft.network.PacketSendListener;
+import io.netty.channel.ChannelFutureListener;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.server.network.ServerCommonPacketListenerImpl;
 import org.jetbrains.annotations.Nullable;
@@ -22,9 +22,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class SelfTestPacketMixin {
     @Shadow @Final protected Connection connection;
 
-    @Inject(method = "send(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketSendListener;)V",
+    @Inject(method = "send(Lnet/minecraft/network/protocol/Packet;Lio/netty/channel/ChannelFutureListener;)V",
             at = @At("HEAD"), cancellable = true)
-    private void dimswap$dropSelfTestPackets(Packet<?> packet, @Nullable PacketSendListener listener, CallbackInfo ci) {
+    private void dimswap$dropSelfTestPackets(Packet<?> packet, @Nullable ChannelFutureListener listener, CallbackInfo ci) {
         if (connection instanceof SelfTest.DummyConnection) ci.cancel();
     }
 }

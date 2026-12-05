@@ -157,7 +157,7 @@ public class DimensionChangeHandler {
         refreshTabList(player);
         // per-group permissions (LuckPerms context dimswap:group): recompute, then resend the command tree
         me.badpa.dimswap.perm.GroupContext.changed(player);
-        player.server.getCommands().sendCommands(player);
+        player.level().getServer().getCommands().sendCommands(player);
         var entering = DisplayNames.of(toGroup);
         if (entering != null) {
             player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket(

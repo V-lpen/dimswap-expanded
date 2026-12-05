@@ -159,7 +159,7 @@ public final class SelfTest {
         }
 
         // ── Relics in a Curios slot stays with its group (only when both mods are loaded) ──
-        var belt = ResourceLocation.parse("relics:hunting_belt");
+        var belt = net.minecraft.resources.Identifier.parse("relics:hunting_belt");
         for (me.badpa.dimswap.compat.SlotCompat sc : me.badpa.dimswap.platform.Platform.get().slotCompats()) {
             if (!"curios".equalsIgnoreCase(sc.tagKey()) || !sc.enabled(Config.saveForGroup("default"))
                     || !net.minecraft.core.registries.BuiltInRegistries.ITEM.containsKey(belt)) continue;
@@ -416,7 +416,7 @@ public final class SelfTest {
     private static final class LuckPermsCheck {
         static void run(ServerPlayer bot, Runnable toSelftest, Runnable toDefault) {
             var lp = net.luckperms.api.LuckPermsProvider.get();
-            var user = lp.getUserManager().loadUser(bot.getUUID(), bot.getGameProfile().getName()).join();
+            var user = lp.getUserManager().loadUser(bot.getUUID(), bot.getGameProfile().name()).join();
             String node = "dimswap.selftest.node";
             user.data().add(net.luckperms.api.node.Node.builder(node).value(false)
                     .withContext(me.badpa.dimswap.perm.GroupContext.KEY, "selftest").build());
