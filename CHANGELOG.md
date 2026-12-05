@@ -4,6 +4,10 @@
 
 Multiverse-style features (see MULTIVERSE-COMPARISON.md for what was picked).
 
+### Fixed
+
+- Curios: curios swapped out by a group change now unequip properly and the client is resynced at once. Before, client-side curio effects (e.g. night vision goggles) stayed until the Curios screen was opened (upstream DimSwap issue #4).
+
 ### Added
 
 - FTB Ranks rank condition `dimswap_group` (rank active only in that group), and `dimswap.*` nodes read from FTB Ranks when LuckPerms doesn't set them.

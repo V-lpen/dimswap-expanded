@@ -27,6 +27,8 @@ public final class NeoForgePlatform implements Platform {
         @Nullable public Tag save(ServerPlayer p) { return CuriosCompat.save(p); }
         public void load(ServerPlayer p, Tag t) { CuriosCompat.load(p, t); }
         public void clear(ServerPlayer p) { CuriosCompat.clear(p); }
+        @Override public int pendingChanges(ServerPlayer p) { return CuriosCompat.pendingChanges(p); }
+        @Override public void settle(ServerPlayer p) { CuriosCompat.settle(p); }
     });
 
     NeoForgePlatform(ModContainer container) {

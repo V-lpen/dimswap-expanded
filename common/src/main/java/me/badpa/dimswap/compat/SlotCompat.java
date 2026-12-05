@@ -23,4 +23,14 @@ public interface SlotCompat {
     void load(ServerPlayer player, Tag tag);
 
     void clear(ServerPlayer player);
+
+    /**
+     * Slots whose contents differ from what the mod last ticked (and so last told the client).
+     * The mod's next tick picks these up: unequip/equip hooks run and the client is resynced.
+     * Used by the self-test; -1 if the mod doesn't track this.
+     */
+    default int pendingChanges(ServerPlayer player) { return -1; }
+
+    /** Self-test only: mark the current contents as ticked, like the mod's own tick would. */
+    default void settle(ServerPlayer player) {}
 }
