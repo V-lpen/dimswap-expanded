@@ -84,6 +84,7 @@ public final class DimSwap {
 
     public static void onServerStarted(MinecraftServer server) {
         GroupBorder.applyPresets(server);
+        me.badpa.dimswap.perm.GroupContext.register();
     }
 
     /** Re-apply everything that depends on the config after it changed (reload, editor save, commands). */

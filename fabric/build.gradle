@@ -7,6 +7,7 @@ base {
 }
 
 dependencies {
+    compileOnly "net.luckperms:api:5.4" // optional: dimswap:group context, reached only when LuckPerms is loaded
     minecraft "com.mojang:minecraft:${minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"

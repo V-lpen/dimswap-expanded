@@ -384,6 +384,18 @@ or `"groupBorders": {"creative": {"size": 1000, "centerX": 0, "centerZ": 0}}` (`
 
 With [LuckPerms](https://luckperms.net/) installed, each command checks a node first: `dimswap.command.<go|reload|status|reset|clone|import|world|gamemode|difficulty|gamerule|advancements|border|editor|who|spawn|setspawn|anchor.list|anchor.set|pvp|access|displayname|inv>`, `dimswap.alias.<alias name>`, `dimswap.anchor.<name>`, `dimswap.sign.create|use`, `dimswap.access.<group>` and `dimswap.access.bypass`. A node that is explicitly `true` or `false` for the player wins. If it is not set, or LuckPerms is not installed, the usual op level decides (the table below), so installing it never locks anyone out. Console and command blocks always use op levels.
 
+### Permissions per group (LuckPerms context)
+
+DimSwap gives LuckPerms a context, `dimswap:group`, set to the group of the dimension the player is in. Any permission, DimSwap's or another mod's, can be granted or denied for one group only:
+
+```
+/lp group default permission set essentials.fly false dimswap:group=survival
+/lp group builders permission set worldedit.* true dimswap:group=creative
+/lp user Steve permission set dimswap.command.who false dimswap:group=event
+```
+
+The context updates the moment a player changes group, and the command list they see is resent then, so commands they lose disappear from their tab-complete. LuckPerms' own `world` context (the exact dimension) still works alongside it.
+
 ## Safety checks
 
 - A bad `dimswap.json` (also from the web editor) is rejected or ignored instead of resetting every group to `default`: `/dimswap reload` keeps the previous settings and logs the error, the editor refuses to save it.
