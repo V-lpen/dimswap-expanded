@@ -443,29 +443,29 @@ public final class SelfTest {
         // ── per-group time and weather ───────────────────────────────────────
         {
             var src = server.createCommandSourceStack().withSuppressedOutput();
-            long overTime = over.getDayTime();
-            boolean overRain = over.getLevelData().isRaining();
+            long overTime = over.getDefaultClockTime();
+            boolean overRain = over.getWeatherData().isRaining();
             server.getCommands().performPrefixedCommand(src.withLevel(lvlA), "time set 6000");
-            check("clock: /time in a group sets that group", lvlA.getDayTime() == 6000);
-            check("clock: same group follows", lvlB.getDayTime() == 6000);
-            check("clock: overworld untouched", over.getDayTime() == overTime);
+            check("clock: /time in a group sets that group", lvlA.getDefaultClockTime() == 6000);
+            check("clock: same group follows", lvlB.getDefaultClockTime() == 6000);
+            check("clock: overworld untouched", over.getDefaultClockTime() == overTime);
             server.getCommands().performPrefixedCommand(src.withLevel(lvlA), overRain ? "weather clear" : "weather rain");
-            check("weather: /weather in a group sets that group", lvlA.getLevelData().isRaining() != overRain);
-            check("weather: same group follows", lvlB.getLevelData().isRaining() != overRain);
-            check("weather: overworld untouched", over.getLevelData().isRaining() == overRain);
+            check("weather: /weather in a group sets that group", lvlA.getWeatherData().isRaining() != overRain);
+            check("weather: same group follows", lvlB.getWeatherData().isRaining() != overRain);
+            check("weather: overworld untouched", over.getWeatherData().isRaining() == overRain);
             server.getCommands().performPrefixedCommand(src.withLevel(over), "time set 1234");
-            check("clock: /time in overworld leaves the group alone", lvlA.getDayTime() == 6000 && over.getDayTime() == 1234);
-            check("clock: overworld group has no separate clock", me.badpa.dimswap.gamerules.GroupClock.time(over.dimension()) == null);
-            cfg(r -> r.add("groupGameRules", obj("{\"enabled\":true,\"rules\":{\"selftest\":{\"doDaylightCycle\":\"false\",\"doWeatherCycle\":\"false\"}}}")));
-            check("rules: daylight off in group only", !lvlA.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DAYLIGHT)
-                    && over.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DAYLIGHT));
-            check("rules: weather cycle off in group only", !lvlA.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_WEATHER_CYCLE)
-                    && over.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_WEATHER_CYCLE));
+            check("clock: /time in overworld leaves the group alone", lvlA.getDefaultClockTime() == 6000 && over.getDefaultClockTime() == 1234);
+            check("clock: overworld group has no separate clock", me.badpa.dimswap.gamerules.GroupClock.clocks(over.dimension()) == null);
+            cfg(r -> r.add("groupGameRules", obj("{\"enabled\":true,\"rules\":{\"selftest\":{\"minecraft:advance_time\":\"false\",\"minecraft:advance_weather\":\"false\"}}}")));
+            check("rules: daylight off in group only", !lvlA.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.ADVANCE_TIME)
+                    && over.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.ADVANCE_TIME));
+            check("rules: weather cycle off in group only", !lvlA.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.ADVANCE_WEATHER)
+                    && over.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.ADVANCE_WEATHER));
             cfg(r -> r.remove("groupGameRules"));
             cfg(r -> r.add("groupGameRules", obj("{\"enabled\":false}")));
-            check("clock: per-group off shares the overworld clock", lvlA.getDayTime() == over.getDayTime());
+            check("clock: per-group off shares the overworld clock", lvlA.getDefaultClockTime() == over.getDefaultClockTime());
             cfg(r -> r.remove("groupGameRules"));
-            check("clock: back on reseeds from the overworld", lvlA.getDayTime() == over.getDayTime());
+            check("clock: back on reseeds from the overworld", lvlA.getDefaultClockTime() == over.getDefaultClockTime());
             server.getCommands().performPrefixedCommand(src.withLevel(over), "time set " + overTime);
             server.getCommands().performPrefixedCommand(src.withLevel(over), overRain ? "weather rain" : "weather clear");
         }
