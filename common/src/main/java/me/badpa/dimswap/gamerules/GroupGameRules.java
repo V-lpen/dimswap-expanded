@@ -95,13 +95,13 @@ public final class GroupGameRules extends GameRules {
             String id = normalize(rawId);
             GameRule<?> rule = all.get(id);
             if (rule == null) {
-                warnOnce(group + "/" + id, "DimSwap: unknown gamerule '{}' in group '{}' — ignored", id, group);
+                warnOnce(group + "/" + id, "DimSwap: unknown gamerule '{}' in group '{}' - ignored", id, group);
             } else if (UNSUPPORTED.contains(id)) {
-                warnOnce(group + "/" + id, "DimSwap: gamerule '{}' can't be set per group (it is global) — ignored for group '{}'", id, group);
+                warnOnce(group + "/" + id, "DimSwap: gamerule '{}' can't be set per group (it is global) - ignored for group '{}'", id, group);
             } else {
                 Object parsed = parse(rule, value);
                 if (parsed == null) {
-                    warnOnce(group + "/" + id, "DimSwap: invalid value '{}' for gamerule '{}' in group '{}' — ignored", value, id, group);
+                    warnOnce(group + "/" + id, "DimSwap: invalid value '{}' for gamerule '{}' in group '{}' - ignored", value, id, group);
                 } else {
                     out.put(rule, parsed);
                 }
@@ -151,7 +151,7 @@ public final class GroupGameRules extends GameRules {
                 rules.get(GameRules.REDUCED_DEBUG_INFO) ? (byte) 22 : (byte) 23));
     }
 
-    // ── /gamerule ────────────────────────────────────────────────────────────
+    // /gamerule
 
     /**
      * {@code /gamerule <rule> <value>}: sets the rule for the group of the level the command
@@ -200,7 +200,7 @@ public final class GroupGameRules extends GameRules {
         return rule.getCommandResult(value);
     }
 
-    // ── GameRules overrides ──────────────────────────────────────────────────
+    // GameRules overrides
 
     @SuppressWarnings("unchecked")
     @Override

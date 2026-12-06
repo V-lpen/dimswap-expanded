@@ -26,7 +26,7 @@ public final class FtbRanksCompat {
     /** Log what is active; call at mod init. */
     public static void init() {
         if (!loaded()) return;
-        DimSwap.LOGGER.info("DimSwap: FTB Ranks detected — dimswap.* nodes read from ranks "
+        DimSwap.LOGGER.info("DimSwap: FTB Ranks detected - dimswap.* nodes read from ranks "
                 + "(the {} rank condition needs an FTB Ranks build for this Minecraft version)", CONDITION);
     }
 

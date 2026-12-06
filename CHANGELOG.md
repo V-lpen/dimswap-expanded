@@ -93,21 +93,21 @@ This branch (`mc-26.3`) targets Minecraft 26.3 on Fabric and NeoForge; `main` ta
 
 ### Added
 
-- **Web config editor** — `/dimswap editor` (op level 4) starts a small web server
+- **Web config editor** - `/dimswap editor` (op level 4) starts a small web server
   (default port 8087, `editor.port` / `editor.bindAddress` / `editor.publicHost`) and prints
   a one-time link. Edit groups, per-group settings, aliases and globals in the browser, or
   raw JSON; Save validates, keeps `dimswap.json.bak` and reloads. Link expires after 30 min
   idle; `/dimswap editor stop` shuts it down.
-- **Group aliases** — `{"name": "survival", "group": "default"}` sends the player back to
+- **Group aliases** - `{"name": "survival", "group": "default"}` sends the player back to
   the exact dimension and spot they last left that group from (first visit: their group
   spawn, else the group's first dimension's world spawn). `dimension` aliases still work.
-- **Editor Players tab** — who is online, in which group/dimension, gamemode and position.
-- **Per-group difficulty** — `"groupDifficulty": { "<group>": "hard" }` or
+- **Editor Players tab** - who is online, in which group/dimension, gamemode and position.
+- **Per-group difficulty** - `"groupDifficulty": { "<group>": "hard" }` or
   `/dimswap difficulty <group> [peaceful|easy|normal|hard|reset]`.
 
 ### Changed
 
-- **Nether/end portals no longer leak across groups** — a nether or end portal in a
+- **Nether/end portals no longer leak across groups** - a nether or end portal in a
   non-survival group used to dump the player in **survival's** nether/end. Such a
   cross-group *portal* is now cancelled. This applies to portals only (detected via the
   entity's active portal state), so `/tp`, aliases, and DimSwap's own teleports are
@@ -115,36 +115,36 @@ This branch (`mc-26.3`) targets Minecraft 26.3 on Fabric and NeoForge; `main` ta
 
 ### Added
 
-- **`groupPortals`** — optionally map a group's nether/end portal to a same-group
+- **`groupPortals`** - optionally map a group's nether/end portal to a same-group
   dimension (e.g. a cloned nether you placed in the creative group), so portals work
   *within* the group instead of leaking to survival. If a group has no mapping for the
   portal kind, that cross-group portal simply does nothing. See the README.
 
-## 1.2.0 — Auto-op zones, clone state-mirroring & map import
+## 1.2.0 - Auto-op zones, clone state-mirroring & map import
 
 Adds operator management tied to DimSwap groups, makes world cloning carry player
 inventory/state into the copy, and adds a command for swapping in a hand-built map.
 
 ### Added
 
-- **Auto-op zones (`opGroups`)** — list DimSwap group names in the new `opGroups`
+- **Auto-op zones (`opGroups`)** - list DimSwap group names in the new `opGroups`
   config array and any player entering a dimension in one of those groups is granted
   operator status, then de-opped again when they leave. Ideal for creative/copy worlds.
   - Only op that DimSwap itself granted is ever revoked (tracked by a per-player
     `DimSwap/OppedByDimSwap` flag), so a player opped from the console keeps their op
     when passing through a non-op group.
-  - `src/main/java/me/badpa/dimswap/events/OpZoneHandler.java` (new) — reconciles op
+  - `src/main/java/me/badpa/dimswap/events/OpZoneHandler.java` (new) - reconciles op
     state on login and on every cross-group dimension change via `PlayerList.op/deop`.
-- **Permanent admins (`permanentAdmins`)** — player names in this new config array are
+- **Permanent admins (`permanentAdmins`)** - player names in this new config array are
   always opped on login and are never auto-de-opped by DimSwap (matched
   case-insensitively).
-- **Clone now mirrors player state** — `/dimswap clone <source> <target>` copies every
+- **Clone now mirrors player state** - `/dimswap clone <source> <target>` copies every
   player's source-group state (inventory, ender chest, XP, food, effects, gamemode…)
   into the target group, so the freshly cloned dimension retains their state when they
   enter it. Online players are captured live and flushed to disk; **offline** players
   have their `.dat` rewritten directly (`data/OfflinePlayerData.java`, new). Position is
   intentionally not mirrored, so players land at their arrival coordinates in the copy.
-- **`/dimswap import <dim>` (op-4)** — after you drop a hand-built custom map into a copy
+- **`/dimswap import <dim>` (op-4)** - after you drop a hand-built custom map into a copy
   dimension's world folder, this clears every player's saved state for that dimension's
   group (snapshot, per-group spawn, and any ReturnContext pointing at it), online and
   offline, so everyone enters the new map clean. Requests a server restart to apply.
@@ -154,7 +154,7 @@ inventory/state into the copy, and adds a command for swapping in a hand-built m
 - Both new bulk operations write offline player `.dat` files under
   `<world>/playerdata`, keyed off NeoForge's top-level `NeoForgeData` compound.
 
-## 1.1.0 — Carry On integration
+## 1.1.0 - Carry On integration
 
 Closes an item-duplication hole with the [Carry On](https://modrinth.com/mod/carry-on)
 mod: a player could pick up a block/entity in one dimension group, cross into another
@@ -164,30 +164,30 @@ state like inventory or Curios.
 
 ### Added
 
-- **Carry On support (optional dependency, auto-detected)** — the block or entity a
+- **Carry On support (optional dependency, auto-detected)** - the block or entity a
   player is holding via Carry On is captured into the source group's snapshot on a
   cross-group move and restored (or cleared, on a first visit) on arrival, so it never
   leaks between groups. Placement is server-authoritative, so the dupe is prevented the
   instant a group boundary is crossed.
-  - `src/main/java/me/badpa/dimswap/compat/CarryOnCompat.java` (new) — reflection-based
+  - `src/main/java/me/badpa/dimswap/compat/CarryOnCompat.java` (new) - reflection-based
     bridge to Carry On's `carryon:carry_on_data` data attachment (`CarryOnData`). No
     compile-time dependency on Carry On; the class never classloads any Carry On type
     when the mod is absent, and all access is gated behind `DimSwap.carryOnLoaded`.
-  - `src/main/java/me/badpa/dimswap/data/PlayerState.java` — `capture`/`apply`/`wipe`
+  - `src/main/java/me/badpa/dimswap/data/PlayerState.java` - `capture`/`apply`/`wipe`
     now snapshot, restore, and clear the Carry On payload alongside the existing state,
     guarded by the new `carryOn` save flag and `DimSwap.carryOnLoaded`.
-  - `src/main/java/me/badpa/dimswap/DimSwap.java` — detects Carry On in common setup and
+  - `src/main/java/me/badpa/dimswap/DimSwap.java` - detects Carry On in common setup and
     logs whether carried blocks/entities will be group-scoped.
-  - `src/main/java/me/badpa/dimswap/config/Config.java` — new `carryOn` save flag
+  - `src/main/java/me/badpa/dimswap/config/Config.java` - new `carryOn` save flag
     (default `true`), parsed globally and per-group via `groupOverrides`, and seeded into
     the default config.
-  - `src/main/templates/META-INF/neoforge.mods.toml` — declares `carryon` as an optional
+  - `src/main/templates/META-INF/neoforge.mods.toml` - declares `carryon` as an optional
     (`AFTER`) dependency.
 
 ### Compatibility
 
 - One new optional save flag (`carryOn`, default `true`). Existing configs are unaffected
-  — the flag defaults on, and does nothing unless Carry On is installed. No NBT layout
+  - the flag defaults on, and does nothing unless Carry On is installed. No NBT layout
   change for existing group snapshots; the Carry On payload is stored under a new
   `CarryOn` key inside each group snapshot only when the player is actually carrying
   something.
@@ -197,7 +197,7 @@ state like inventory or Curios.
   model right after a swap. It self-corrects on the next Carry On sync; nothing can be
   placed or duplicated in the interim.
 
-## 1.0.0 (Unreleased) — Contextual Return & Group-Scoped Respawn
+## 1.0.0 (Unreleased) - Contextual Return & Group-Scoped Respawn
 
 Adds ReturnContext-based contextual travel and makes death/respawn/spawn points
 group-aware, fixing state corruption when vanilla death/respawn crossed a DimSwap
@@ -206,31 +206,31 @@ unchanged.
 
 ### Added
 
-- **Contextual Return (automatic, no config)** — every cross-group transition
+- **Contextual Return (automatic, no config)** - every cross-group transition
   records a `ReturnContext` (source group + dimension + exact position) in
   persistent NBT. When a return alias targets the group that context points back
   to, the player is sent to the exact recorded spot instead of the alias's fixed
   dimension; the context is consumed only on a successful return. The context
   survives death, logout, and server restart, and is never touched by death
   itself. With three or more groups, only the most recent excursion is recorded.
-  - `src/main/java/me/badpa/dimswap/data/ReturnContext.java` (new) — NBT
+  - `src/main/java/me/badpa/dimswap/data/ReturnContext.java` (new) - NBT
     read/write/clear for the per-player `DimSwap/ReturnContext` record.
-  - `src/main/java/me/badpa/dimswap/events/DimensionChangeHandler.java` — records
+  - `src/main/java/me/badpa/dimswap/events/DimensionChangeHandler.java` - records
     the source on every non-return cross-group move, consumes the context on a
     return, and skips re-applying a group snapshot's saved position on a return so
     the arrival position (from the alias or an explicit teleport) stands.
-  - `src/main/java/me/badpa/dimswap/commands/DimSwapCommands.java` — return
+  - `src/main/java/me/badpa/dimswap/commands/DimSwapCommands.java` - return
     aliases teleport to the recorded dimension/position when their target group
     matches the context (falling back to the alias's configured dimension if the
     recorded dimension no longer exists).
-  - `src/main/java/me/badpa/dimswap/config/Config.java` — new
+  - `src/main/java/me/badpa/dimswap/config/Config.java` - new
     `Config.firstDimOf(group)` helper.
 
-- **Group-scoped death/respawn** — the DimSwap group a player dies in now
+- **Group-scoped death/respawn** - the DimSwap group a player dies in now
   determines the group they respawn in, regardless of which vanilla spawn point
   (bed, anchor, world spawn) would otherwise be used. Applies to every death
   cause (`/kill`, void, lava, mobs, etc.) and both `keepInventory` settings.
-  - `src/main/java/me/badpa/dimswap/events/RespawnHandler.java` (new) —
+  - `src/main/java/me/badpa/dimswap/events/RespawnHandler.java` (new) -
     `PlayerRespawnPositionEvent` redirects the respawn into the death group if
     vanilla's planned respawn would cross into a different one;
     `PlayerEvent.Clone` copies the entire `DimSwap` persistent-data compound
@@ -238,51 +238,51 @@ unchanged.
     Minecraft creates on respawn, since vanilla only preserves its own
     `PlayerPersisted` tag across that handoff.
 
-- **Group-scoped personal spawn points** — beds, respawn anchors, and
+- **Group-scoped personal spawn points** - beds, respawn anchors, and
   `/spawnpoint` are now recorded per DimSwap group, so a player can hold an
   independent Survival spawn and Creative spawn at once without one overwriting
   the other.
-  - `src/main/java/me/badpa/dimswap/data/SpawnPointStore.java` (new) — NBT
+  - `src/main/java/me/badpa/dimswap/data/SpawnPointStore.java` (new) - NBT
     storage for per-group spawn points under `DimSwap/SpawnPoints/<group>`.
-  - `src/main/java/me/badpa/dimswap/events/SpawnPointHandler.java` (new) —
+  - `src/main/java/me/badpa/dimswap/events/SpawnPointHandler.java` (new) -
     `PlayerSetSpawnEvent` mirrors every spawn-point set/reset into the store,
     keyed by the group of the dimension the spawn is in.
 
-- **`/dimswap clone <source> <target>`** — new op-level-4 command that copies a
+- **`/dimswap clone <source> <target>`** - new op-level-4 command that copies a
   source dimension's world files onto an explicit target dimension, then restarts
   the server. Rejected with a clear error when the two dimensions belong to the
   same DimSwap group (cloning is only meaningful across groups).
-  - `src/main/java/me/badpa/dimswap/commands/DimSwapCommands.java` — new `clone`
+  - `src/main/java/me/badpa/dimswap/commands/DimSwapCommands.java` - new `clone`
     subcommand and `executeClone`; `performClone` takes an explicit target and
     enforces the cross-group and blacklist checks.
 
-- **Clone blacklists** — new optional `copyFromBlacklist` and `copyToBlacklist`
+- **Clone blacklists** - new optional `copyFromBlacklist` and `copyToBlacklist`
   config arrays list dimension IDs that may never be used as a clone source /
   clone target respectively. A clone touching a blacklisted dimension is rejected
   before any files are copied. Both apply via `/dimswap reload` and default to
   empty.
-  - `src/main/java/me/badpa/dimswap/config/Config.java` — parses the two arrays;
+  - `src/main/java/me/badpa/dimswap/config/Config.java` - parses the two arrays;
     adds `isCopyFromBlacklisted` / `isCopyToBlacklisted`.
 
-- `MANUAL_TESTS.md` (new) — 16-scenario manual test procedure covering death,
+- `MANUAL_TESTS.md` (new) - 16-scenario manual test procedure covering death,
   respawn, disconnect/reconnect, and server restart, which can't be exercised by
   automated tests.
 
 ### Changed
 
-- `src/main/java/me/badpa/dimswap/data/PlayerState.java` — `apply(player,
+- `src/main/java/me/badpa/dimswap/data/PlayerState.java` - `apply(player,
   group)` now delegates to a new `apply(player, group, restorePosition)`
   overload; passing `false` skips re-teleporting to the group's saved position
   (used when a ReturnContext or explicit teleport target has already placed the
   player).
-- `src/main/java/me/badpa/dimswap/DimSwap.java` — registers `SpawnPointHandler`
+- `src/main/java/me/badpa/dimswap/DimSwap.java` - registers `SpawnPointHandler`
   and `RespawnHandler` on the event bus alongside the existing handlers.
-- `README.md` — documents automatic Contextual Return, the clone blacklists, and
+- `README.md` - documents automatic Contextual Return, the clone blacklists, and
   the new death/respawn/spawn-point behavior.
 
 ### Removed
 
-- **`/dimswap clone-from <source>`** — the old auto-target clone command is gone;
+- **`/dimswap clone-from <source>`** - the old auto-target clone command is gone;
   use `/dimswap clone <source> <target>` with an explicit target instead.
   Clone-type config aliases still work.
 
@@ -293,7 +293,7 @@ unchanged.
   `tabLabels`/`groupOverrides` fields or the NBT layout for existing group
   snapshots. Contextual Return is automatic; if no return alias exists, aliases
   behave exactly as before (teleport to their fixed dimension).
-- Same-group travel (e.g. Overworld ↔ Nether inside `default`) is unaffected —
+- Same-group travel (e.g. Overworld ↔ Nether inside `default`) is unaffected -
   no snapshot save/restore, no ReturnContext activity.
 - All existing `/dimswap` subcommands, aliases, Curios support, and tab-list
   labels are unmodified.

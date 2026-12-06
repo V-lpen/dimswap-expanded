@@ -31,7 +31,7 @@ import java.util.Map;
  *   <li>{@code /dimswap world create <name> <group> [flat|normal] [gamemode]}, {@code delete <name>}, {@code list}</li>
  *   <li>{@code /dimswap gamerule <group> [<rule> [<value>|reset]]}</li>
  *   <li>{@code /dimswap difficulty <group> [<difficulty>|reset]}</li>
- *   <li>{@code /dimswap editor} — in-game config editor (needs DimSwap on the client)</li>
+ *   <li>{@code /dimswap editor} - in-game config editor (needs DimSwap on the client)</li>
  * </ul>
  */
 public final class ExtraCommands {
@@ -111,7 +111,7 @@ public final class ExtraCommands {
                                                 .executes(ExtraCommands::ruleSet))))));
     }
 
-    // ── Worlds ───────────────────────────────────────────────────────────────
+    // Worlds
 
     private static int worldCreate(CommandContext<CommandSourceStack> ctx, String typeName, String mode) {
         String name = StringArgumentType.getString(ctx, "name");
@@ -189,7 +189,7 @@ public final class ExtraCommands {
         return worlds.size();
     }
 
-    // ── Group difficulty ────────────────────────────────────────────────────
+    // Group difficulty
 
     private static int diffQuery(CommandContext<CommandSourceStack> ctx) {
         String group = StringArgumentType.getString(ctx, "group");
@@ -221,7 +221,7 @@ public final class ExtraCommands {
         return 1;
     }
 
-    // ── In-game editor ──────────────────────────────────────────────────────
+    // In-game editor
 
     private static int editorOpen(CommandContext<CommandSourceStack> ctx) {
         net.minecraft.server.level.ServerPlayer player = ctx.getSource().getPlayer();
@@ -230,7 +230,7 @@ public final class ExtraCommands {
             return 0;
         }
         if (!me.badpa.dimswap.editor.EditorSessions.clientHasEditor(player)) {
-            String url = "https://modrinth.com/mod/dimswap";
+            String url = "https://modrinth.com/mod/dimswap-expanded";
             ctx.getSource().sendFailure(Component.literal("The DimSwap editor needs DimSwap installed on your client too (same version as the server). Get it from ")
                     .append(Component.literal(url).withStyle(st -> st.withColor(ChatFormatting.AQUA).withUnderlined(true)
                             .withClickEvent(new net.minecraft.network.chat.ClickEvent.OpenUrl(java.net.URI.create(url)))))
@@ -246,7 +246,7 @@ public final class ExtraCommands {
         return 1;
     }
 
-    // ── Group gamemode ──────────────────────────────────────────────────────
+    // Group gamemode
 
     private static int modeQuery(CommandContext<CommandSourceStack> ctx) {
         String group = StringArgumentType.getString(ctx, "group");
@@ -277,7 +277,7 @@ public final class ExtraCommands {
         return 1;
     }
 
-    // ── Advancement lock ────────────────────────────────────────────────────
+    // Advancement lock
 
     /** The {@code group} argument if it is a configured group, else null after telling the sender. */
     private static String knownGroup(CommandContext<CommandSourceStack> ctx) {
@@ -325,7 +325,7 @@ public final class ExtraCommands {
         return 1;
     }
 
-    // ── World border ────────────────────────────────────────────────────────
+    // World border
 
     private static int borderQuery(CommandContext<CommandSourceStack> ctx) {
         String group = knownGroup(ctx);
@@ -370,7 +370,7 @@ public final class ExtraCommands {
         return 1;
     }
 
-    // ── Gamerules ────────────────────────────────────────────────────────────
+    // Gamerules
 
     private static void warnIfDisabled(CommandSourceStack src) {
         if (!Config.groupGameRulesEnabled()) {
@@ -414,7 +414,7 @@ public final class ExtraCommands {
         String effective = level == null ? "?" : show(key, level.getGameRules().get(key));
         ctx.getSource().sendSuccess(() -> Component.literal(rule + " in group '" + group + "': "
                 + (override != null ? override + " (override; global is " + global + ")" : global + " (global)")
-                + " — in effect now: " + effective), false);
+                + " - in effect now: " + effective), false);
         warnIfDisabled(ctx.getSource());
         return 1;
     }

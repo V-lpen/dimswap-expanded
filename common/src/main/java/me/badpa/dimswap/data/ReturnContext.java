@@ -16,7 +16,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * Stored in persistent player NBT under {@code DimSwap/ReturnContext} so it survives
  * dimension changes, death, cloning, logout/login and server restart. Death must
- * NOT consume it — only an explicit cross-group exit does.
+ * NOT consume it - only an explicit cross-group exit does.
  */
 public final class ReturnContext {
     private static final String ROOT_KEY = "DimSwap";

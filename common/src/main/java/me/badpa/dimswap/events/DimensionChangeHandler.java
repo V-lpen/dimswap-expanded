@@ -41,7 +41,7 @@ public class DimensionChangeHandler {
         String toGroup = Config.groupForDim(to);
         if (fromGroup.equals(toGroup)) return true;
 
-        // Only a NETHER/END PORTAL is intercepted — a portal is in progress iff the
+        // Only a NETHER/END PORTAL is intercepted - a portal is in progress iff the
         // entity carries an active PortalProcessor at travel time (NeoForge exposes it
         // as a public field). Command teleports (/tp, aliases, our own managed moves)
         // have none, so they fall through to the normal cross-group state swap below.
@@ -57,7 +57,7 @@ public class DimensionChangeHandler {
                     : to.equals(Level.END) ? Config.PortalKind.END : null;
             ResourceKey<Level> dest = kind == null ? null : Config.portalDest(fromGroup, kind);
             if (dest == null) {
-                DimSwap.LOGGER.debug("DimSwap: blocked cross-group portal for {} — group '{}' has no {} destination",
+                DimSwap.LOGGER.debug("DimSwap: blocked cross-group portal for {} - group '{}' has no {} destination",
                         player.getName().getString(), fromGroup, kind);
                 return false;
             }
@@ -106,7 +106,7 @@ public class DimensionChangeHandler {
         }
 
         // Record where the player came from, so a later return can bring them back
-        // to the exact source dimension/position. This is fully automatic — every
+        // to the exact source dimension/position. This is fully automatic - every
         // cross-group move is potentially reversible. Skip it only when this move is
         // itself a return into the group the current context points at: that
         // transition CONSUMES the context (see onChanged), so it must not overwrite
@@ -135,7 +135,7 @@ public class DimensionChangeHandler {
         // A "return" is any cross-group move back into the group the player's
         // ReturnContext points at. On a return, whoever triggered it (a return alias
         // or an explicit /tp) has already chosen the arrival position, so the
-        // destination snapshot's own saved position must not override it — and we
+        // destination snapshot's own saved position must not override it - and we
         // consume the context afterward.
         ReturnContext rc = ReturnContext.read(player);
         boolean returning = rc != null && rc.sourceGroup.equals(toGroup);
@@ -150,7 +150,7 @@ public class DimensionChangeHandler {
                     player.getName().getString(), toGroup);
         }
 
-        // Refresh tab-list. Broadcast immediately and again 2 ticks later — the
+        // Refresh tab-list. Broadcast immediately and again 2 ticks later - the
         // packet writer calls getTabListDisplayName which fires TabListNameFormat
         // (handled in TabListHandler), so each broadcast picks up the player's
         // CURRENT group from the freshly-resolved level().dimension().
@@ -186,12 +186,12 @@ public class DimensionChangeHandler {
                         player.getName().getString(), toGroup);
             } else {
                 PlayerState.wipe(player, toGroup);
-                DimSwap.LOGGER.debug("DimSwap: first visit — wiped state for {} entering group '{}'",
+                DimSwap.LOGGER.debug("DimSwap: first visit - wiped state for {} entering group '{}'",
                         player.getName().getString(), toGroup);
             }
             restored = true;
         } catch (Throwable t) {
-            DimSwap.LOGGER.error("DimSwap: failed to restore state for {} in group '{}' — wiping defensively",
+            DimSwap.LOGGER.error("DimSwap: failed to restore state for {} in group '{}' - wiping defensively",
                     player.getName().getString(), toGroup, t);
             try { PlayerState.wipe(player, toGroup); } catch (Throwable ignored) {}
         }
@@ -221,7 +221,7 @@ public class DimensionChangeHandler {
             return;
         }
         if (active.equals(group)) return;
-        DimSwap.LOGGER.warn("DimSwap: {} carries state from group '{}' but is in group '{}' — swapping",
+        DimSwap.LOGGER.warn("DimSwap: {} carries state from group '{}' but is in group '{}' - swapping",
                 player.getName().getString(), active, group);
         try {
             player.closeContainer();

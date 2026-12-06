@@ -94,7 +94,7 @@ public final class GroupClock extends SavedData {
         return s;
     }
 
-    // ── lifecycle ────────────────────────────────────────────────────────────
+    // lifecycle
 
     public static void setServer(@Nullable MinecraftServer s) {
         server = s;
@@ -108,7 +108,7 @@ public final class GroupClock extends SavedData {
         return loaded;
     }
 
-    // ── which levels are independent ────────────────────────────────────────
+    // which levels are independent
 
     public static boolean independentGroup(String group, String rule) {
         if (!Config.groupGameRulesEnabled()) return false;
@@ -182,7 +182,7 @@ public final class GroupClock extends SavedData {
         return server.getGameRules();
     }
 
-    // ── ticking and syncing ─────────────────────────────────────────────────
+    // ticking and syncing
 
     /** Advance every independent group's clocks; resync clients when the config changed. */
     public static void tick() {

@@ -22,11 +22,11 @@ import me.badpa.dimswap.data.PData;
  *
  * Two hooks:
  * <ul>
- *   <li>{@link PlayerEvent.Clone} — Minecraft builds a brand-new ServerPlayer on
+ *   <li>{@link PlayerEvent.Clone} - Minecraft builds a brand-new ServerPlayer on
  *       respawn and only copies the vanilla {@code PlayerPersisted} sub-tag. Our
  *       whole {@code DimSwap} compound (group snapshots, ReturnContext, SpawnPoints)
  *       lives at the top level, so we copy it across explicitly or it is lost.</li>
- *   <li>{@link PlayerRespawnPositionEvent} — fired with the still-in-death-dimension
+ *   <li>{@link PlayerRespawnPositionEvent} - fired with the still-in-death-dimension
  *       old player before the new one is created. If the planned respawn would land
  *       in a different group, we redirect it to the death group's own spawn.</li>
  * </ul>
@@ -56,13 +56,13 @@ public class RespawnHandler {
 
         String plannedGroup = Config.groupForDim(planned.newLevel().dimension());
 
-        // Same group already — nothing to enforce (spec §20: no unnecessary change).
+        // Same group already - nothing to enforce (spec §20: no unnecessary change).
         if (plannedGroup.equals(deathGroup)) return planned;
 
         TeleportTransition override = resolveGroupSpawn(server, dead, deathGroup);
         if (override == null) {
             DimSwap.LOGGER.warn("DimSwap: could not resolve a respawn for {} in death group '{}' " +
-                            "(planned group '{}') — leaving vanilla respawn in place",
+                            "(planned group '{}') - leaving vanilla respawn in place",
                     dead.getName().getString(), deathGroup, plannedGroup);
             return planned;
         }

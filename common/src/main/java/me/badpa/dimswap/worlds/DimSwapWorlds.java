@@ -97,7 +97,7 @@ public final class DimSwapWorlds {
         return worlds.containsKey(key);
     }
 
-    // ── Startup ──────────────────────────────────────────────────────────────
+    // Startup
 
     public static void loadAll(MinecraftServer server) {
         worlds.clear();
@@ -121,7 +121,7 @@ public final class DimSwapWorlds {
                     continue;
                 }
                 if (server.getLevel(key) != null) {
-                    DimSwap.LOGGER.warn("DimSwap: world {} already exists (datapack?) — not re-creating it", id);
+                    DimSwap.LOGGER.warn("DimSwap: world {} already exists (datapack?) - not re-creating it", id);
                     continue;
                 }
                 createLevel(server, key, type);
@@ -133,7 +133,7 @@ public final class DimSwapWorlds {
         }
     }
 
-    // ── Create / delete ──────────────────────────────────────────────────────
+    // Create / delete
 
     /** Create and register a new world. Returns an error message, or null on success. */
     @Nullable
@@ -205,7 +205,7 @@ public final class DimSwapWorlds {
         if (server.getLevel(key) != null || worlds.containsKey(key)) return "A dimension called " + key.identifier() + " already exists.";
         if (!Files.isDirectory(source)) return "Folder not found: " + source.toAbsolutePath();
         if (!Files.isDirectory(source.resolve("region"))) {
-            return "No region/ folder in " + source.toAbsolutePath() + " — point at the world folder (the one with level.dat and region/).";
+            return "No region/ folder in " + source.toAbsolutePath() + " - point at the world folder (the one with level.dat and region/).";
         }
         Path dst = dimDir(server, name);
         if (Files.exists(dst)) return "Target folder already exists: " + dst + " (delete it first).";
@@ -252,7 +252,7 @@ public final class DimSwapWorlds {
         if (level == null) return;
         for (ServerPlayer p : new ArrayList<>(level.players())) {
             me.badpa.dimswap.events.Teleports.evacuate(p, server);
-            p.sendSystemMessage(Component.literal("[DimSwap] " + why + " — moved you to the overworld."));
+            p.sendSystemMessage(Component.literal("[DimSwap] " + why + " - moved you to the overworld."));
         }
         // Block changes queue work for this level (e.g. POI updates after a portal or bed was placed).
         // Run it now: once the level's storage is closed such a task would wait on it forever.
@@ -294,7 +294,7 @@ public final class DimSwapWorlds {
         }
     }
 
-    // ── Internals ────────────────────────────────────────────────────────────
+    // Internals
 
     private static void createLevel(MinecraftServer server, ResourceKey<Level> key, Type type) {
         RegistryAccess reg = server.registryAccess();

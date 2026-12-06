@@ -104,7 +104,7 @@ public final class SelfTest {
     }
 
     private static ServerPlayer test(MinecraftServer server) throws Exception {
-        // ── setup: two worlds in one non-default group ──────────────────────
+        // setup: two worlds in one non-default group
         check("create st_a", DimSwapWorlds.create(server, "st_a", DimSwapWorlds.Type.FLAT) == null);
         check("create st_b", DimSwapWorlds.create(server, "st_b", DimSwapWorlds.Type.FLAT) == null);
         ResourceKey<Level> a = DimSwapWorlds.keyFor("st_a");
@@ -116,12 +116,12 @@ public final class SelfTest {
         ServerLevel lvlB = server.getLevel(b);
         ServerLevel over = server.overworld();
 
-        // ── bot ──────────────────────────────────────────────────────────────
+        // bot
         ServerPlayer bot = spawnBot(server);
         check("bot in overworld", bot.level() == over);
         check("bot active group recorded", "default".equals(StateStore.getActive(bot)));
 
-        // ── swap isolation ───────────────────────────────────────────────────
+        // swap isolation
         bot.getInventory().setItem(0, new ItemStack(Items.DIAMOND, 5));
         bot.giveExperienceLevels(10);
         bot.containerMenu.setCarried(new ItemStack(Items.EMERALD, 3)); // cursor stack must not leak
@@ -143,7 +143,7 @@ public final class SelfTest {
         go(bot, lvlB);
         check("st_a -> st_b keeps apples", bot.getInventory().countItem(Items.APPLE) == 2);
 
-        // ── optional accessory-slot mods (whatever this loader/version has loaded) ──
+        // optional accessory-slot mods (whatever this loader/version has loaded)
         for (me.badpa.dimswap.compat.SlotCompat sc : me.badpa.dimswap.platform.Platform.get().slotCompats()) {
             if (!sc.enabled(Config.saveForGroup("default"))) continue;
             try {
@@ -158,7 +158,7 @@ public final class SelfTest {
             }
         }
 
-        // ── Relics in a Curios slot stays with its group (only when both mods are loaded) ──
+        // Relics in a Curios slot stays with its group (only when both mods are loaded)
         var belt = net.minecraft.resources.Identifier.parse("relics:hunting_belt");
         for (me.badpa.dimswap.compat.SlotCompat sc : me.badpa.dimswap.platform.Platform.get().slotCompats()) {
             if (!"curios".equalsIgnoreCase(sc.tagKey()) || !sc.enabled(Config.saveForGroup("default"))
@@ -182,7 +182,7 @@ public final class SelfTest {
             go(bot, lvlA);
         }
 
-        // ── LuckPerms dimswap:group context (only when LuckPerms is loaded) ──
+        // LuckPerms dimswap:group context (only when LuckPerms is loaded)
         if (me.badpa.dimswap.platform.Platform.get().isModLoaded("luckperms")) {
             ResourceKey<Level> botWas = bot.level().dimension();
             go(bot, over);
@@ -192,7 +192,7 @@ public final class SelfTest {
 
         testEditor(server, bot);
 
-        // ── Axiom use-in-creative (only when Axiom is loaded) ──
+        // Axiom use-in-creative (only when Axiom is loaded)
         if (me.badpa.dimswap.platform.Platform.get().isModLoaded("axiom")) {
             java.lang.reflect.Method axiomIsOp = null;
             for (var m : Class.forName("com.moulberry.axiom.AxiomServer").getDeclaredMethods()) {
@@ -213,7 +213,7 @@ public final class SelfTest {
             }
         }
 
-        // ── advancement lock ─────────────────────────────────────────────────
+        // advancement lock
         AdvancementHolder adv = server.getAdvancements().get(Identifier.parse("minecraft:story/root"));
         check("advancement found", adv != null);
         if (adv != null) {
@@ -232,7 +232,7 @@ public final class SelfTest {
             check("lock back to default", Config.advancementsLocked("selftest"));
         }
 
-        // ── reconcile: dimension moved to another group while the player stands in it ──
+        // reconcile: dimension moved to another group while the player stands in it
         go(bot, over);
         bot.getInventory().setItem(2, new ItemStack(Items.GOLD_INGOT, 7));
         Config.assignDimToGroup(over.dimension(), "selftest"); // overworld now belongs to "selftest" (!)
@@ -245,7 +245,7 @@ public final class SelfTest {
         DimSwap.afterConfigChange(server);
         check("reconcile back", "default".equals(StateStore.getActive(bot)) && bot.getInventory().countItem(Items.GOLD_INGOT) == 7);
 
-        // ── world border ─────────────────────────────────────────────────────
+        // world border
         double before = over.getWorldBorder().getSize();
         server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withLevel(lvlA), "worldborder set 300");
         check("worldborder: st_a changed", lvlA.getWorldBorder().getSize() == 300);
@@ -256,7 +256,7 @@ public final class SelfTest {
         check("border preset applied to group", lvlA.getWorldBorder().getSize() == 123 && lvlB.getWorldBorder().getSize() == 123);
         Config.setGroupBorderSize("selftest", null);
 
-        // ── permissions fallback (no LuckPerms here: op levels decide) ───────
+        // permissions fallback (no LuckPerms here: op levels decide)
         CommandSourceStack console = server.createCommandSourceStack();
         check("perms: console passes level 4", Perms.check(console, "dimswap.command.world", 4));
         CommandSourceStack botSrc = bot.createCommandSourceStack();
@@ -265,7 +265,7 @@ public final class SelfTest {
 
         testMultiverseFeatures(server, bot, lvlA, lvlB, over);
 
-        // ── config safety ────────────────────────────────────────────────────
+        // config safety
         boolean rejected = false;
         try {
             Config.writeRaw("{\"groups\":{\"x\":[\"a:b\"]},\"aliases\":[{\"name\":\"q\",\"group\":\"x\",\"permissionLevel\":\"nope\"}]}");
@@ -416,14 +416,14 @@ public final class SelfTest {
     private static void testMultiverseFeatures(MinecraftServer server, ServerPlayer bot, ServerLevel lvlA, ServerLevel lvlB,
                                                ServerLevel over) throws Exception {
         go(bot, over);
-        // ── W6 spawn ─────────────────────────────────────────────────────────
+        // W6 spawn
         me.badpa.dimswap.data.WorldPoints.setSpawn(new me.badpa.dimswap.data.WorldPoints.Point(lvlA.dimension(), 5.5, 70, 6.5, 90f, 0f));
         var gs = me.badpa.dimswap.events.Teleports.groupSpawn(server, "selftest");
         check("W6 group spawn uses setspawn", gs != null && gs.dim().equals(lvlA.dimension()) && gs.x() == 5.5 && gs.z() == 6.5);
         var rs = me.badpa.dimswap.events.RespawnHandler.resolveGroupSpawn(server, bot, "selftest");
         check("W6 respawn falls back to group spawn", rs != null && rs.newLevel() == lvlA && rs.position().x == 5.5);
 
-        // ── W7 anchors ───────────────────────────────────────────────────────
+        // W7 anchors
         me.badpa.dimswap.data.WorldPoints.setAnchor("st_anchor",
                 new me.badpa.dimswap.data.WorldPoints.Point(lvlB.dimension(), 3.5, 90, 3.5, 0f, 0f), false);
         check("W7 anchor stored", me.badpa.dimswap.data.WorldPoints.anchor("ST_ANCHOR") != null);
@@ -431,7 +431,7 @@ public final class SelfTest {
         check("W7 anchor teleport", bot.level() == lvlB && Math.abs(bot.getX() - 3.5) < 0.01);
         go(bot, over);
 
-        // ── W13 access ───────────────────────────────────────────────────────
+        // W13 access
         cfg(r -> r.add("groupAccess", obj("{\"selftest\":{\"whitelist\":[\"nobody\"]}}")));
         go(bot, lvlA);
         check("W13 whitelist blocks entry", bot.level() == over);
@@ -440,7 +440,7 @@ public final class SelfTest {
         check("W13 room left: entry allowed", bot.level() == lvlA);
         cfg(r -> r.remove("groupAccess"));
 
-        // ── per-group time and weather ───────────────────────────────────────
+        // per-group time and weather
         {
             var src = server.createCommandSourceStack().withSuppressedOutput();
             long overTime = over.getDefaultClockTime();
@@ -470,14 +470,14 @@ public final class SelfTest {
             server.getCommands().performPrefixedCommand(src.withLevel(over), overRain ? "weather rain" : "weather clear");
         }
 
-        // ── W9 pvp ───────────────────────────────────────────────────────────
+        // W9 pvp
         cfg(r -> r.add("groupPvp", obj("{\"selftest\":false}")));
         check("W9 pvp off in group", !bot.canHarmPlayer(bot));
         go(bot, over);
         check("W9 pvp follows server elsewhere", bot.canHarmPlayer(bot) == over.isPvpAllowed());
         cfg(r -> r.remove("groupPvp"));
 
-        // ── W17 display name ─────────────────────────────────────────────────
+        // W17 display name
         cfg(r -> r.add("displayNames", obj("{\"selftest\":\"&bTestland\"}")));
         go(bot, lvlA);
         check("W17 chat prefix", bot.getDisplayName().getString().startsWith("[Testland] "));
@@ -486,7 +486,7 @@ public final class SelfTest {
         check("W17 no prefix in default group", !bot.getDisplayName().getString().startsWith("["));
         cfg(r -> r.remove("displayNames"));
 
-        // ── I7 attributes ────────────────────────────────────────────────────
+        // I7 attributes
         cfg(r -> { if (!r.has("save")) r.add("save", new com.google.gson.JsonObject()); r.getAsJsonObject("save").addProperty("attributes", true); });
         var maxHp = bot.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
         maxHp.setBaseValue(30);
@@ -503,7 +503,7 @@ public final class SelfTest {
         bot.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(20);
         cfg(r -> { if (!r.has("save")) r.add("save", new com.google.gson.JsonObject()); r.getAsJsonObject("save").addProperty("attributes", false); });
 
-        // ── P1/P2 nether copy ────────────────────────────────────────────────
+        // P1/P2 nether copy
         cfg(r -> r.add("groupPortals", obj("{\"selftest\":{\"nether\":\"dimswap:st_b\",\"overworld\":\"dimswap:st_a\"}}")));
         go(bot, lvlA);
         bot.teleportTo(lvlA, 40.5, 80, 56.5, java.util.Set.of(), 0f, 0f, false); // inside the 123-block border set above
@@ -520,7 +520,7 @@ public final class SelfTest {
         check("P2 scaled x8", r2 != null && r2.transition() != null && Math.abs(r2.transition().position().x - 44.5) < 1 && Math.abs(r2.transition().position().z - 60.5) < 1);
         check("P1 default group untouched", me.badpa.dimswap.events.GroupPortals.nether(over, bot, bot.blockPosition(), fake) == null);
 
-        // ── P3 end copy ──────────────────────────────────────────────────────
+        // P3 end copy
         cfg(r -> r.add("groupPortals", obj("{\"selftest\":{\"end\":\"dimswap:st_b\",\"overworld\":\"dimswap:st_a\"}}")));
         var e1 = me.badpa.dimswap.events.GroupPortals.end(lvlA, bot);
         check("P3 end portal -> end copy platform", e1 != null && e1.transition() != null && e1.transition().newLevel() == lvlB
@@ -529,7 +529,7 @@ public final class SelfTest {
         check("P3 end copy exit -> group spawn", e2 != null && e2.transition() != null && e2.transition().newLevel() == lvlA);
         cfg(r -> r.remove("groupPortals"));
 
-        // ── P5 sign portal ───────────────────────────────────────────────────
+        // P5 sign portal
         go(bot, lvlA);
         server.getPlayerList().op(new net.minecraft.server.players.NameAndId(bot.getGameProfile()));
         net.minecraft.core.BlockPos sp = new net.minecraft.core.BlockPos(2, 70, 2);
@@ -544,7 +544,7 @@ public final class SelfTest {
         check("P5 sign use", me.badpa.dimswap.events.SignPortals.use(bot, sign) && bot.level() == lvlB);
         server.getPlayerList().deop(new net.minecraft.server.players.NameAndId(bot.getGameProfile()));
 
-        // ── I3 inventory editor (a snapshot) ─────────────────────────────────
+        // I3 inventory editor (a snapshot)
         go(bot, lvlA);
         String err = me.badpa.dimswap.inv.InvEditor.open(bot, bot.getUUID(), "SelfTestBot", "default", false);
         check("I3 editor opened", err == null && bot.containerMenu instanceof net.minecraft.world.inventory.ChestMenu);
@@ -558,7 +558,7 @@ public final class SelfTest {
             bot.getInventory().setItem(5, ItemStack.EMPTY);
         }
 
-        // ── W4 unload / load, W2 import ──────────────────────────────────────
+        // W4 unload / load, W2 import
         check("W4 unload", DimSwapWorlds.unload(server, "st_a") == null && server.getLevel(lvlA.dimension()) == null);
         java.nio.file.Path src = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
                 .resolve("dimensions").resolve("dimswap").resolve("st_a");

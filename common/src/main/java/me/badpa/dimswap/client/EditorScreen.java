@@ -96,7 +96,7 @@ public final class EditorScreen extends Screen {
         current = this;
     }
 
-    // ── layout ──────────────────────────────────────────────────────────────
+    // layout
 
     private int contentTop() {
         return tab == Tab.SETTINGS || tab == Tab.RULES ? 72 : 48;
@@ -229,7 +229,7 @@ public final class EditorScreen extends Screen {
         statusColor = color;
     }
 
-    // ── server messages ─────────────────────────────────────────────────────
+    // server messages
 
     void onMessage(String t, JsonObject m) {
         switch (t) {
@@ -338,7 +338,7 @@ public final class EditorScreen extends Screen {
         minecraft.gui.setScreen(s);
     }
 
-    // ── JSON helpers ────────────────────────────────────────────────────────
+    // JSON helpers
 
     private static JsonObject obj(JsonObject parent, String key) {
         JsonElement e = parent.get(key);
@@ -441,7 +441,7 @@ public final class EditorScreen extends Screen {
         return n.matches("[A-Za-z0-9_.\\-]{1,32}") && !Set.of("ReturnContext", "SpawnPoints", "ActiveGroup", "OppedByDimSwap").contains(n);
     }
 
-    // ── row builders ────────────────────────────────────────────────────────
+    // row builders
 
     private List<FormList.Row> rows;
 
@@ -549,7 +549,7 @@ public final class EditorScreen extends Screen {
         return s;
     }
 
-    // ── Groups ──────────────────────────────────────────────────────────────
+    // Groups
 
     private void groupsTab() {
         note("A player has a separate inventory, ender chest, XP and so on per group. Moving between dimensions of the same group changes nothing; entering another group swaps everything.");
@@ -692,7 +692,7 @@ public final class EditorScreen extends Screen {
                 Component.literal("Its dimensions become ungrouped and its per-group settings are removed. Players' saved inventories for it are kept in their player data." + extra)));
     }
 
-    // ── Group settings ──────────────────────────────────────────────────────
+    // Group settings
 
     private void settingsTab() {
         if (group == null) {
@@ -801,7 +801,7 @@ public final class EditorScreen extends Screen {
         return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
     }
 
-    // ── Gamerules ───────────────────────────────────────────────────────────
+    // Gamerules
 
     private void rulesTab() {
         JsonObject gr = obj(working, "groupGameRules");
@@ -845,7 +845,7 @@ public final class EditorScreen extends Screen {
         if (shown == 0) note("No gamerule matches '" + ruleFilter + "'.");
     }
 
-    // ── Aliases ─────────────────────────────────────────────────────────────
+    // Aliases
 
     private static final List<String> ALIAS_KINDS = List.of("group", "dimension", "clone", "anchor");
 
@@ -906,7 +906,7 @@ public final class EditorScreen extends Screen {
         }));
     }
 
-    // ── Players ─────────────────────────────────────────────────────────────
+    // Players
 
     private void playersTab() {
         rows.add(new FormList.Row(Component.literal("Online players (" + players.size() + ")"), GOLD, true, null,
@@ -930,7 +930,7 @@ public final class EditorScreen extends Screen {
         if (minecraft.player != null) minecraft.player.connection.sendCommand("dimswap inv " + player + " " + grp + (ender ? " enderchest" : " inventory"));
     }
 
-    // ── Global ──────────────────────────────────────────────────────────────
+    // Global
 
     private void globalTab() {
         header("Kept per group (each group has its own)");

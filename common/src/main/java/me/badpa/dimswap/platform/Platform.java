@@ -37,7 +37,7 @@ public interface Platform {
 
     void send(net.minecraft.server.level.ServerPlayer player, net.minecraft.network.protocol.common.custom.CustomPacketPayload payload);
 
-    // ── holder ───────────────────────────────────────────────────────────────
+    // holder
 
     final class Holder {
         private static Platform instance;

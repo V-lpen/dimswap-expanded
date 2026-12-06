@@ -114,7 +114,7 @@ public final class GroupExtras {
         return e;
     }
 
-    // ── accessors ────────────────────────────────────────────────────────────
+    // accessors
 
     /** Per-group PvP, or null to use the server setting. */
     @Nullable public static Boolean pvp(String group) { return current.pvp.get(group); }

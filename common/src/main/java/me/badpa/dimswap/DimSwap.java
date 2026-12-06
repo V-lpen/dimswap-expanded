@@ -46,7 +46,7 @@ public final class DimSwap {
         LOGGER.info("DimSwap {} loaded ({})", platform.modVersion(), platform.loaderName());
     }
 
-    // ── lifecycle hooks, called by the loader modules ────────────────────────
+    // lifecycle hooks, called by the loader modules
 
     public static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
         DimSwapCommands.register(dispatcher);

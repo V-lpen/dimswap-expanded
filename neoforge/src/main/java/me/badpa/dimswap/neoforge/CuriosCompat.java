@@ -8,7 +8,7 @@ import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
 
 /**
  * Optional Curios compatibility. Only invoked once Curios is known to be loaded,
- * so this class is never classloaded when Curios is missing — no ClassNotFound.
+ * so this class is never classloaded when Curios is missing - no ClassNotFound.
  */
 final class CuriosCompat {
     private CuriosCompat() {}

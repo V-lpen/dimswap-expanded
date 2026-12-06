@@ -259,9 +259,9 @@ public class DimSwapCommands {
                     return teleportTo(p, dest,
                             new Vec3(rc.x, rc.y, rc.z), rc.yaw, rc.pitch, alias.gamemode());
                 }
-                // Recorded source dim no longer exists — fall through to the alias's
+                // Recorded source dim no longer exists - fall through to the alias's
                 // configured dimension as a safe fallback (spec §26).
-                DimSwap.LOGGER.warn("DimSwap: ReturnContext dim {} for {} is unavailable — using alias default",
+                DimSwap.LOGGER.warn("DimSwap: ReturnContext dim {} for {} is unavailable - using alias default",
                         rc.sourceDimension.identifier(), p.getName().getString());
             }
 
@@ -316,7 +316,7 @@ public class DimSwapCommands {
 
     /**
      * Clone {@code source}'s chunks into an explicit {@code target} dimension. Only
-     * permitted across DimSwap groups — cloning between two dimensions of the same
+     * permitted across DimSwap groups - cloning between two dimensions of the same
      * group is rejected. Requires op-level 4; the server restarts afterwards so the
      * cloned chunks take effect.
      */
@@ -367,7 +367,7 @@ public class DimSwapCommands {
             return 0;
         }
 
-        // Clone is only meaningful across groups — refuse a same-group clone (this
+        // Clone is only meaningful across groups - refuse a same-group clone (this
         // also covers source == target, since a dimension is always in its own group).
         String sourceGroup = Config.groupForDim(source.dimension());
         String targetGroup = Config.groupForDim(target.dimension());
@@ -392,7 +392,7 @@ public class DimSwapCommands {
                     Vec3.ZERO, p.getYRot(), p.getXRot(),
                     TeleportTransition.DO_NOTHING));
             p.sendSystemMessage(Component.literal(
-                    "[DimSwap] Moved out — creative dim is being re-cloned."));
+                    "[DimSwap] Moved out - creative dim is being re-cloned."));
         }
 
         // Flush all worlds to disk, then synchronously drain the entity IOWorker so
@@ -493,7 +493,7 @@ public class DimSwapCommands {
         final String group = Config.groupForDim(dim.dimension());
 
         ctx.getSource().sendSuccess(() -> Component.literal(
-                "Importing " + dim.dimension().identifier() + " — clearing group '" + group +
+                "Importing " + dim.dimension().identifier() + " - clearing group '" + group +
                 "' state for all players..."), true);
 
         int online = 0;
@@ -540,7 +540,7 @@ public class DimSwapCommands {
             Files.createFile(flag);
             DimSwap.LOGGER.info("DimSwap: restart flag written to {}", flag.toAbsolutePath());
         } catch (IOException e) {
-            DimSwap.LOGGER.warn("DimSwap: could not write restart flag — server will stop but not auto-restart", e);
+            DimSwap.LOGGER.warn("DimSwap: could not write restart flag - server will stop but not auto-restart", e);
         }
 
         final MinecraftServer srv = server;
@@ -552,7 +552,7 @@ public class DimSwapCommands {
 
         srv.schedule(new TickTask(srv.getTickCount() + 100, () -> {
             srv.getPlayerList().broadcastSystemMessage(
-                    Component.literal("[DimSwap] Restarting now — see you in ~30 seconds.")
+                    Component.literal("[DimSwap] Restarting now - see you in ~30 seconds.")
                             .withStyle(ChatFormatting.GOLD), false);
             srv.halt(false);
         }));
@@ -585,7 +585,7 @@ public class DimSwapCommands {
             // flush(true) blocks until the entity IOWorker has written everything.
             ((PersistentEntitySectionManagerAccessor) entityManager).dimswap$getPermanentStorage().flush(true);
         } catch (Throwable e) {
-            DimSwap.LOGGER.warn("DimSwap: entity storage flush failed for {} — entity NBT in copy may be stale: {}",
+            DimSwap.LOGGER.warn("DimSwap: entity storage flush failed for {} - entity NBT in copy may be stale: {}",
                     level.dimension().identifier(), e.getMessage());
         }
     }
@@ -624,7 +624,7 @@ public class DimSwapCommands {
             return 0;
         }
 
-        // Use the player's CURRENT coordinates — if a saved position exists for
+        // Use the player's CURRENT coordinates - if a saved position exists for
         // the target group, PlayerState.apply() will move them to it afterwards.
         // Otherwise they land at the same x/y/z in the target dim (useful for
         // overworld-clone style setups).
@@ -635,7 +635,7 @@ public class DimSwapCommands {
     /**
      * Redirect a cross-group nether/end portal to the same-group dimension configured
      * as that group's nether/end (see {@code groupPortals}). Because the destination is
-     * in the player's current group, no state swap happens — they just move worlds.
+     * in the player's current group, no state swap happens - they just move worlds.
      * Keeps the player's current coordinates; the destination is expected to be a copy
      * laid out to match. Called next-tick by {@code DimensionChangeHandler}.
      */
@@ -644,7 +644,7 @@ public class DimSwapCommands {
         if (server == null) return;
         ServerLevel dest = server.getLevel(destKey);
         if (dest == null) {
-            DimSwap.LOGGER.warn("DimSwap: portal destination {} is not loaded — portal blocked",
+            DimSwap.LOGGER.warn("DimSwap: portal destination {} is not loaded - portal blocked",
                     destKey.identifier());
             return;
         }

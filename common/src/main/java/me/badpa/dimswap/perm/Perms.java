@@ -86,7 +86,7 @@ public final class Perms {
                     getPermissionData = cached.getMethod("getPermissionData");
                     checkPermission = permData.getMethod("checkPermission", String.class);
                     available = true;
-                    DimSwap.LOGGER.info("DimSwap: LuckPerms detected — dimswap.command.* / dimswap.alias.* nodes are active "
+                    DimSwap.LOGGER.info("DimSwap: LuckPerms detected - dimswap.command.* / dimswap.alias.* nodes are active "
                             + "(undefined nodes still fall back to op levels)");
                 }
             } catch (Throwable t) {
@@ -101,7 +101,7 @@ public final class Perms {
         try {
             Object api = providerGet.invoke(null);
             Object user = getUser.invoke(getUserManager.invoke(api), id);
-            if (user == null) return null; // not loaded (yet) — let op levels decide
+            if (user == null) return null; // not loaded (yet) - let op levels decide
             Object tristate = checkPermission.invoke(getPermissionData.invoke(getCachedData.invoke(user)), node);
             return switch (String.valueOf(tristate)) {
                 case "TRUE" -> Boolean.TRUE;

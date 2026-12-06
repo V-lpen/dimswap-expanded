@@ -94,9 +94,9 @@ public final class Config {
         } catch (Exception e) {
             if (loadedOnce) {
                 // A typo in a reload must not throw every player's groups back to "default".
-                DimSwap.LOGGER.error("Failed to reload DimSwap config — keeping the previous settings", e);
+                DimSwap.LOGGER.error("Failed to reload DimSwap config - keeping the previous settings", e);
             } else {
-                DimSwap.LOGGER.error("Failed to load DimSwap config — using defaults", e);
+                DimSwap.LOGGER.error("Failed to load DimSwap config - using defaults", e);
                 applyDefaults();
             }
         }
@@ -196,7 +196,7 @@ public final class Config {
             for (var entry : groupsObj.entrySet()) {
                 String groupName = entry.getKey();
                 if (!validGroupName(groupName)) {
-                    DimSwap.LOGGER.warn("DimSwap: group name '{}' is invalid or reserved (use A-Z a-z 0-9 _ . -, max 32) — skipped", groupName);
+                    DimSwap.LOGGER.warn("DimSwap: group name '{}' is invalid or reserved (use A-Z a-z 0-9 _ . -, max 32) - skipped", groupName);
                     continue;
                 }
                 List<ResourceKey<Level>> dims = new ArrayList<>();
@@ -256,7 +256,7 @@ public final class Config {
                 if (group != null) {
                     ResourceKey<Level> first = newGroups.getOrDefault(group, List.of()).stream().findFirst().orElse(null);
                     if (name == null || first == null) {
-                        DimSwap.LOGGER.warn("DimSwap: alias '{}' targets group '{}', which has no dimensions — skipped", name, group);
+                        DimSwap.LOGGER.warn("DimSwap: alias '{}' targets group '{}', which has no dimensions - skipped", name, group);
                         continue;
                     }
                     String gm0 = a.has("gamemode") ? a.get("gamemode").getAsString() : null;
@@ -542,7 +542,7 @@ public final class Config {
         });
     }
 
-    // ── Programmatic edits (commands) ────────────────────────────────────────
+    // Programmatic edits (commands)
 
     /** Read the config file, let {@code edit} mutate it, write it back and reload. */
     public static synchronized void editFile(java.util.function.Consumer<JsonObject> edit) throws IOException {

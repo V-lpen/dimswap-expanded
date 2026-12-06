@@ -17,7 +17,7 @@ import net.minecraft.world.level.Level;
  * dimension the spawn is in, so each group keeps its own. {@link RespawnHandler}
  * then picks the correct group's spawn on death.
  *
- * The vanilla set is NOT cancelled — vanilla keeps functioning normally (bed
+ * The vanilla set is NOT cancelled - vanilla keeps functioning normally (bed
  * "obstructed" messages, etc.); we only additionally record it per group.
  */
 public class SpawnPointHandler {
@@ -26,7 +26,7 @@ public class SpawnPointHandler {
         String group = Config.groupForDim(spawnLevel);
 
         if (pos == null) {
-            // Spawn is being reset (e.g. bed destroyed) — drop this group's record.
+            // Spawn is being reset (e.g. bed destroyed) - drop this group's record.
             SpawnPointStore.clear(player, group);
             DimSwap.LOGGER.debug("DimSwap: cleared spawn point for {} in group '{}'",
                     player.getName().getString(), group);

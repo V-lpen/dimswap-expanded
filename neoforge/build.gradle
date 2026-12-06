@@ -3,7 +3,7 @@ plugins {
 }
 
 base {
-    archivesName = "${mod_id}-neoforge"
+    archivesName = "dimswap-expanded-neoforge"
 }
 
 neoForge {
