@@ -104,7 +104,7 @@ public class OpZoneHandler {
         return Config.isPermanentAdmin(player.getGameProfile().getName());
     }
 
-    // ── DimSwap/OppedByDimSwap flag ──────────────────────────────────────────
+    // DimSwap/OppedByDimSwap flag
 
     private static boolean readFlag(ServerPlayer player) {
         return root(player).getBoolean(FLAG_KEY);

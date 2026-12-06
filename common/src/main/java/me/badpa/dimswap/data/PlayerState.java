@@ -48,14 +48,14 @@ public final class PlayerState {
     }
     public static PlayerState fromNbt(CompoundTag tag) { return new PlayerState(tag); }
 
-    // ── Capture ──────────────────────────────────────────────────────────────
+    // Capture
 
     public static PlayerState capture(ServerPlayer player, String group) {
         Config.SaveFlags flags = Config.saveForGroup(group);
         HolderLookup.Provider regs = player.registryAccess();
         CompoundTag t = new CompoundTag();
 
-        // Vanilla main inventory (always saved — this is the core feature).
+        // Vanilla main inventory (always saved - this is the core feature).
         // Serialize with registry access so DataComponents (enchantments, custom
         // names) round-trip correctly through the disk snapshot.
         ListTag inv = new ListTag();
@@ -185,7 +185,7 @@ public final class PlayerState {
         return t;
     }
 
-    // ── Apply ────────────────────────────────────────────────────────────────
+    // Apply
 
     public void apply(ServerPlayer player, String group) {
         apply(player, group, true);
@@ -284,7 +284,7 @@ public final class PlayerState {
         // authoritative contents rather than relying on incremental slot diffs.
         player.inventoryMenu.sendAllDataToRemote();
 
-        // Teleport to saved position (player is already in the new dim — just move them within it)
+        // Teleport to saved position (player is already in the new dim - just move them within it)
         if (restorePosition && flags.position && tag.contains("Pos", Tag.TAG_COMPOUND)) {
             CompoundTag pos = tag.getCompound("Pos");
             String dimStr = pos.getString("Dim");
@@ -301,7 +301,7 @@ public final class PlayerState {
         }
     }
 
-    // ── Wipe ─────────────────────────────────────────────────────────────────
+    // Wipe
 
     /**
      * Clear all swappable state on the player. Used when entering a group for the

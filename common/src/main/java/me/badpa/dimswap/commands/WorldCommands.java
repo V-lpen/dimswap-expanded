@@ -199,7 +199,7 @@ public final class WorldCommands {
         }
     }
 
-    // ── worlds ───────────────────────────────────────────────────────────────
+    // worlds
 
     private static int worldTask(CommandContext<CommandSourceStack> c, boolean load) {
         String name = StringArgumentType.getString(c, "name");
@@ -310,7 +310,7 @@ public final class WorldCommands {
         return total;
     }
 
-    // ── spawn ────────────────────────────────────────────────────────────────
+    // spawn
 
     private static int spawn(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
         ServerPlayer p = c.getSource().getPlayerOrException();
@@ -337,7 +337,7 @@ public final class WorldCommands {
         return had ? 1 : 0;
     }
 
-    // ── anchors ──────────────────────────────────────────────────────────────
+    // anchors
 
     private static int anchorSet(CommandContext<CommandSourceStack> c, boolean isPublic) throws CommandSyntaxException {
         ServerPlayer p = c.getSource().getPlayerOrException();
@@ -392,7 +392,7 @@ public final class WorldCommands {
         return Teleports.to(p, c.getSource().getServer(), a.point()) ? 1 : 0;
     }
 
-    // ── pvp ──────────────────────────────────────────────────────────────────
+    // pvp
 
     private static int pvpQuery(CommandContext<CommandSourceStack> c) {
         String group = StringArgumentType.getString(c, "group");
@@ -410,7 +410,7 @@ public final class WorldCommands {
         return 1;
     }
 
-    // ── access ───────────────────────────────────────────────────────────────
+    // access
 
     private static String describe(GroupExtras.Access a) {
         List<String> parts = new ArrayList<>();
@@ -456,7 +456,7 @@ public final class WorldCommands {
         return 1;
     }
 
-    // ── display names ────────────────────────────────────────────────────────
+    // display names
 
     private static int displayQuery(CommandContext<CommandSourceStack> c) {
         String group = StringArgumentType.getString(c, "group");
@@ -482,7 +482,7 @@ public final class WorldCommands {
         return 1;
     }
 
-    // ── inventory editor ─────────────────────────────────────────────────────
+    // inventory editor
 
     private static int inv(CommandContext<CommandSourceStack> c, boolean ender) throws CommandSyntaxException {
         ServerPlayer viewer = c.getSource().getPlayerOrException();

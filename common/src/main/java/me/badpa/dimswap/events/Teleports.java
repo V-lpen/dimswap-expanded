@@ -135,7 +135,7 @@ public final class Teleports {
         return to(p, server, s);
     }
 
-    // ── access ───────────────────────────────────────────────────────────────
+    // access
 
     /** Null if {@code p} may enter {@code group}, else the reason to show them. */
     @Nullable
@@ -179,7 +179,7 @@ public final class Teleports {
         server.tell(new net.minecraft.server.TickTask(server.getTickCount() + 1, () -> {
             if (p.hasDisconnected()) return;
             String target = Config.groupForDim(Level.OVERWORLD);
-            DimSwap.LOGGER.info("DimSwap: {} may not be in group '{}' — moving them to '{}'",
+            DimSwap.LOGGER.info("DimSwap: {} may not be in group '{}' - moving them to '{}'",
                     p.getName().getString(), group, target);
             WorldPoints.Point s = groupSpawn(server, target);
             ServerLevel lvl = s == null ? server.overworld() : server.getLevel(s.dim());

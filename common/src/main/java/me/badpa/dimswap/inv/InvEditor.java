@@ -65,7 +65,7 @@ public final class InvEditor {
         return Platform.get().isModLoaded(INVVIEW_MODID);
     }
 
-    // ── open ─────────────────────────────────────────────────────────────────
+    // open
 
     /** @return a message for the sender on failure, else null. */
     @Nullable
@@ -97,7 +97,7 @@ public final class InvEditor {
         int editable = ender ? 27 : INV_SLOTS;
 
         if (live && online != null) {
-            if (online == viewer && !ender) return "That is your own live inventory — just open it.";
+            if (online == viewer && !ender) return "That is your own live inventory - just open it.";
             Container c = ender ? online.getEnderChestInventory() : new LiveInventory(online.getInventory());
             openMenu(viewer, title, rows, editable, c, target.getId(), null);
             return null;
@@ -137,7 +137,7 @@ public final class InvEditor {
                 new EditorMenu(syncId, inv, c, rows, editable, target, writer), title));
     }
 
-    // ── write back ───────────────────────────────────────────────────────────
+    // write back
 
     private static void writeBack(MinecraftServer server, UUID id, String name, String group, boolean ender, SimpleContainer box) {
         HolderLookup.Provider regs = server.registryAccess();
@@ -204,7 +204,7 @@ public final class InvEditor {
         return -106;
     }
 
-    // ── player files ─────────────────────────────────────────────────────────
+    // player files
 
     private static Path playerFile(MinecraftServer server, UUID id) {
         return server.getWorldPath(LevelResource.PLAYER_DATA_DIR).resolve(id + ".dat");
@@ -229,7 +229,7 @@ public final class InvEditor {
         return rl == null ? "default" : Config.groupForDim(ResourceKey.create(Registries.DIMENSION, rl));
     }
 
-    // ── closing viewers ──────────────────────────────────────────────────────
+    // closing viewers
 
     /** Close every DimSwap or InvView window open on {@code target}'s inventories (edits are saved). */
     public static void closeViewersOf(ServerPlayer target) {
@@ -253,7 +253,7 @@ public final class InvEditor {
                 em.discard = true;
                 v.closeContainer();
                 v.sendSystemMessage(Component.literal(target.getGameProfile().getName()
-                        + " logged in — the editor was closed without saving. Open it again.").withStyle(ChatFormatting.YELLOW));
+                        + " logged in - the editor was closed without saving. Open it again.").withStyle(ChatFormatting.YELLOW));
             }
         }
     }
@@ -290,7 +290,7 @@ public final class InvEditor {
         return s;
     }
 
-    // ── menu & containers ────────────────────────────────────────────────────
+    // menu & containers
 
     /** A chest window with some slots locked, that writes its contents back when closed. */
     static final class EditorMenu extends ChestMenu {

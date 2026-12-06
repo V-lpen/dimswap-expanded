@@ -33,7 +33,7 @@ public final class FtbRanksCompat {
         if (!loaded()) return;
         try {
             Impl.registerCondition();
-            DimSwap.LOGGER.info("DimSwap: FTB Ranks detected — rank condition '{}' registered, dimswap.* nodes read from ranks", CONDITION);
+            DimSwap.LOGGER.info("DimSwap: FTB Ranks detected - rank condition '{}' registered, dimswap.* nodes read from ranks", CONDITION);
         } catch (Throwable t) {
             DimSwap.LOGGER.warn("DimSwap: FTB Ranks is present but its API could not be used", t);
             loaded = false;

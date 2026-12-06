@@ -26,7 +26,7 @@ public abstract class DerivedLevelDataMixin implements LevelDataDimension {
         this.dimswap$dim = dim;
     }
 
-    // ── time ──
+    // time
     @Inject(method = "getDayTime", at = @At("HEAD"), cancellable = true)
     private void dimswap$getDayTime(CallbackInfoReturnable<Long> cir) {
         GroupClock.State s = GroupClock.time(dimswap$dim);
@@ -39,7 +39,7 @@ public abstract class DerivedLevelDataMixin implements LevelDataDimension {
         if (s != null) { s.dayTime = v; GroupClock.markDirty(); ci.cancel(); }
     }
 
-    // ── weather ──
+    // weather
     @Inject(method = "isRaining", at = @At("HEAD"), cancellable = true)
     private void dimswap$isRaining(CallbackInfoReturnable<Boolean> cir) {
         GroupClock.State s = GroupClock.weather(dimswap$dim);

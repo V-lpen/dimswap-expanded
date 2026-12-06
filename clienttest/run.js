@@ -17,7 +17,7 @@ const PORT = 25565;
 const results = [];
 function check(name, ok, detail) {
   results.push({ name, ok: !!ok });
-  console.log(`[CLIENTTEST] ${ok ? 'PASS' : 'FAIL'} ${name}${!ok && detail ? ' — ' + detail : ''}`);
+  console.log(`[CLIENTTEST] ${ok ? 'PASS' : 'FAIL'} ${name}${!ok && detail ? ' - ' + detail : ''}`);
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, ms = 10000, step = 100) {
@@ -29,7 +29,7 @@ async function until(fn, ms = 10000, step = 100) {
   return false;
 }
 
-// ── test config ──────────────────────────────────────────────────────────
+// test config
 const cfgPath = path.join(runDir, 'config', 'dimswap.json');
 const cfgBackup = cfgPath + '.clienttest-bak';
 function writeConfig() {
@@ -58,7 +58,7 @@ function restoreConfig() {
   if (fs.existsSync(cfgBackup)) fs.renameSync(cfgBackup, cfgPath);
 }
 
-// ── server ───────────────────────────────────────────────────────────────
+// server
 let server;
 const serverLog = [];
 function stopServer() {
@@ -92,7 +92,7 @@ function startServer() {
 function cmd(line) { server.stdin.write(line + '\n'); }
 async function console_(line, ms = 400) { cmd(line); await sleep(ms); }
 
-// ── bots ─────────────────────────────────────────────────────────────────
+// bots
 function join(username) {
   return new Promise((resolve, reject) => {
     const bot = mineflayer.createBot({ host: '127.0.0.1', port: PORT, username, version: VERSION, auth: 'offline' });
@@ -142,7 +142,7 @@ async function run() {
   await console_('op Alice', 800);
   check('bots joined a NeoForge server without a client mod', alice.entity && bob.entity);
 
-  // ── group alias + "Entering" + display name ──
+  // group alias + "Entering" + display name
   await console_('give Bob diamond 3', 800);
   let n = bob.msgs.length;
   bob.chat('/creative');
@@ -158,18 +158,18 @@ async function run() {
   bob.chat('hello from creative');
   check('chat shows the group prefix', await until(() => said(alice, /Creative.*hello from creative/, n), 4000), alice.msgs.slice(n).join(' | '));
 
-  // ── who ──
+  // who
   n = alice.msgs.length;
   alice.chat('/dimswap who');
   check('/dimswap who lists Bob under creative', await until(() => said(alice, /Bob/, n), 3000), alice.msgs.slice(n).join(' | '));
 
-  // ── in-game editor without DimSwap on the client ──
+  // in-game editor without DimSwap on the client
   n = alice.msgs.length;
   alice.chat('/dimswap editor');
   check('/dimswap editor tells a vanilla client to install DimSwap', await until(() => said(alice, /needs DimSwap installed on your client/i, n), 3000),
     alice.msgs.slice(n).join(' | '));
 
-  // ── group PvP off ──
+  // group PvP off
   alice.chat('/creative');
   await until(() => dim(alice) === 'dimswap:cre');
   await console_('gamemode survival Bob');
@@ -182,7 +182,7 @@ async function run() {
   await console_('gamemode creative Bob');
   await console_('gamemode creative Alice');
 
-  // ── anchors + spawn ──
+  // anchors + spawn
   await console_('execute in dimswap:cre run tp Alice 20 -60 20', 1000);
   n = alice.msgs.length;
   alice.chat('/dimswap anchor set hub public');
@@ -193,7 +193,7 @@ async function run() {
   bob.chat('/dimswap spawn');
   check('/dimswap spawn moves Bob away from the anchor', await until(() => bob.entity.position.distanceTo(new Vec3(20, -60, 20)) > 3, 5000));
 
-  // ── sign portals ──
+  // sign portals
   const base = alice.entity.position.floored();
   const signPos = base.offset(2, 0, 0);
   await console_(`execute in dimswap:cre run setblock ${signPos.x} ${signPos.y - 1} ${signPos.z} stone`);
@@ -217,7 +217,7 @@ async function run() {
   check('clicking the sign takes Bob to the default group', await until(() => dim(bob) === 'overworld', 5000), dim(bob));
   check('Bob\'s diamonds are back in default', await until(() => bob.inventory.items().some((i) => i.name === 'diamond'), 3000));
 
-  // ── access rules ──
+  // access rules
   await console_('dimswap access creative whitelist add Alice', 800);
   n = bob.msgs.length;
   bob.chat('/creative');
@@ -226,7 +226,7 @@ async function run() {
   check('Bob is told why', said(bob, /can't enter|cannot enter|Creative/i, n), bob.msgs.slice(n).join(' | '));
   await console_('dimswap access creative reset', 800);
 
-  // ── inventory editor ──
+  // inventory editor
   await console_('gamemode creative Alice');
   n = alice.msgs.length;
   bob.chat('/creative'); // Bob's default inventory (with diamonds) becomes a saved snapshot
@@ -254,7 +254,7 @@ async function run() {
     }
   }
 
-  // ── InvView handoff (only when inv_view is in run/mods) ──
+  // InvView handoff (only when inv_view is in run/mods)
   if (process.env.INVVIEW) {
     if (dim(bob) !== 'overworld') { bob.chat('/survival'); await until(() => dim(bob) === 'overworld'); }
     n = alice.msgs.length;
@@ -275,7 +275,7 @@ async function run() {
     }
   }
 
-  // ── per-group permissions: Bob loses /dimswap who in creative only ──
+  // per-group permissions: Bob loses /dimswap who in creative only
   // LUCKPERMS=1: LuckPerms context dimswap:group; FTBRANKS=1: FTB Ranks condition dimswap_group
   const permScenario = async (label, setup, cleanup) => {
     if (dim(bob) !== 'overworld') { bob.chat('/survival'); await until(() => dim(bob) === 'overworld'); }
@@ -317,14 +317,14 @@ async function run() {
     ], ['ftbranks delete creative_limits']);
   }
 
-  // ── confirmations ──
+  // confirmations
   n = alice.msgs.length;
   alice.chat('/dimswap world delete cre_end');
   check('world delete asks for /dimswap confirm', await until(() => said(alice, /confirm/i, n), 3000), alice.msgs.slice(n).join(' | '));
   alice.chat('/dimswap cancel');
   await sleep(500);
 
-  // ── group portals ──
+  // group portals
   bob.chat('/creative');
   await until(() => dim(bob) === 'dimswap:cre');
   await console_('execute in dimswap:cre run tp Bob 80 -60 80', 1500);

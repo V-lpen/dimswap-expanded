@@ -75,7 +75,7 @@ public final class WorldPoints {
         return name != null && ANCHOR_NAME.matcher(name).matches();
     }
 
-    // ── load / save ──────────────────────────────────────────────────────────
+    // load / save
 
     public static synchronized void load(MinecraftServer server) {
         spawns.clear();
@@ -122,7 +122,7 @@ public final class WorldPoints {
         }
     }
 
-    // ── spawns ───────────────────────────────────────────────────────────────
+    // spawns
 
     @Nullable public static synchronized Point spawn(ResourceKey<Level> dim) { return spawns.get(dim); }
 
@@ -151,7 +151,7 @@ public final class WorldPoints {
         return new Point(level.dimension(), sp.getX() + 0.5, y, sp.getZ() + 0.5, level.getSharedSpawnAngle(), 0f);
     }
 
-    // ── anchors ──────────────────────────────────────────────────────────────
+    // anchors
 
     @Nullable public static synchronized Anchor anchor(String name) { return anchors.get(name.toLowerCase(Locale.ROOT)); }
 

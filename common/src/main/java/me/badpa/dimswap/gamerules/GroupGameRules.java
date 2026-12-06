@@ -85,20 +85,20 @@ public final class GroupGameRules extends GameRules {
             String v = raw.get(e.getKey());
             if (v == null) continue;
             if (UNSUPPORTED.contains(e.getKey())) {
-                warnOnce(group + "/" + e.getKey(), "DimSwap: gamerule '{}' can't be set per group (it is global) — ignored for group '{}'",
+                warnOnce(group + "/" + e.getKey(), "DimSwap: gamerule '{}' can't be set per group (it is global) - ignored for group '{}'",
                         e.getKey(), group);
                 continue;
             }
             Value<?> parsed = parse(parent, e.getValue(), v);
             if (parsed == null) {
-                warnOnce(group + "/" + e.getKey(), "DimSwap: invalid value '{}' for gamerule '{}' in group '{}' — ignored", v, e.getKey(), group);
+                warnOnce(group + "/" + e.getKey(), "DimSwap: invalid value '{}' for gamerule '{}' in group '{}' - ignored", v, e.getKey(), group);
             } else {
                 out.put(e.getValue(), parsed);
             }
         }
         for (String id : raw.keySet()) {
             if (!allKeys().containsKey(id)) {
-                warnOnce(group + "/" + id, "DimSwap: unknown gamerule '{}' in group '{}' — ignored", id, group);
+                warnOnce(group + "/" + id, "DimSwap: unknown gamerule '{}' in group '{}' - ignored", id, group);
             }
         }
         return out;
@@ -159,7 +159,7 @@ public final class GroupGameRules extends GameRules {
                 rules.getBoolean(GameRules.RULE_REDUCEDDEBUGINFO) ? (byte) 22 : (byte) 23));
     }
 
-    // ── /gamerule ────────────────────────────────────────────────────────────
+    // /gamerule
 
     /**
      * {@code /gamerule <rule> <value>}: sets the rule for the group of the level the command
@@ -208,7 +208,7 @@ public final class GroupGameRules extends GameRules {
         return value.getCommandResult();
     }
 
-    // ── GameRules overrides ──────────────────────────────────────────────────
+    // GameRules overrides
 
     @SuppressWarnings("unchecked")
     @Override
