@@ -38,12 +38,15 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class GroupGameRules extends GameRules {
 
     /**
-     * Rules that are read from the global rules or the overworld only, so a group
-     * value could never take effect. They are refused instead of silently ignored.
+     * Rules that stay server-wide: they are read from the global rules or the overworld only,
+     * or they are admin / anti-cheat settings that make no sense per group. They are refused
+     * instead of silently ignored.
      */
     public static final Set<String> UNSUPPORTED = Set.of(
-            "sendCommandFeedback", "maxCommandChainLength", "commandModificationBlockLimit",
-            "logAdminCommands", "spawnChunkRadius", "spawnRadius");
+            "sendCommandFeedback", "commandBlockOutput", "logAdminCommands",
+            "maxCommandChainLength", "maxCommandForkCount", "commandModificationBlockLimit",
+            "disableElytraMovementCheck", "disablePlayerMovementCheck",
+            "spawnChunkRadius", "spawnRadius");
 
     private static final Map<String, GroupGameRules> CACHE = new ConcurrentHashMap<>();
     private static int cachedGeneration = -1;
