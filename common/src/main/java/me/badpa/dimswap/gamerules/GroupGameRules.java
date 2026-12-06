@@ -42,13 +42,16 @@ import java.util.stream.Stream;
 public final class GroupGameRules extends GameRules {
 
     /**
-     * Rules read from the global rules or the overworld only, so a group value could
-     * never take effect. Refused instead of silently ignored.
+     * Rules that stay server-wide: they are read from the global rules or the overworld only,
+     * or they are admin / anti-cheat settings that make no sense per group. They are refused
+     * instead of silently ignored.
      */
     public static final Set<String> UNSUPPORTED = Set.of(
-            "minecraft:send_command_feedback", "minecraft:max_command_sequence_length",
-            "minecraft:max_command_forks", "minecraft:max_block_modifications",
-            "minecraft:log_admin_commands", "minecraft:respawn_radius");
+            "minecraft:send_command_feedback", "minecraft:command_block_output", "minecraft:command_blocks_work",
+            "minecraft:log_admin_commands",
+            "minecraft:max_command_sequence_length", "minecraft:max_command_forks", "minecraft:max_block_modifications",
+            "minecraft:elytra_movement_check", "minecraft:player_movement_check",
+            "minecraft:respawn_radius");
 
     private static final Map<String, GroupGameRules> CACHE = new ConcurrentHashMap<>();
     private static int cachedGeneration = -1;

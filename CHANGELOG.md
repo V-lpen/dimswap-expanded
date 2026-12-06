@@ -31,7 +31,11 @@ Multiverse-style features (see MULTIVERSE-COMPARISON.md for what was picked).
 - Nether copies now link back: a nether portal in a group's nether copy leads to the group's overworld, with 1:8 coordinates (`netherScale`) both ways. End copies get the obsidian platform and an exit back to the group spawn (`groupPortals.<group>.overworld`).
 - Sign portals: `[DimSwap]` signs to anchors, groups and spawns.
 - `/dimswap confirm` / `cancel` for world delete, clone, import and reset (`requireConfirm`).
-- Self-test: 67 checks.
+- Self-test: 92 checks.
+
+### Changed
+
+- Server-wide gamerules can no longer be overridden per group: command feedback/output, command blocks on/off, admin command logging, command limits and the movement anti-cheat checks join the overworld-only spawn rules. Existing overrides for them are ignored with a warning.
 
 ## 1.4.0
 

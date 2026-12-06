@@ -374,7 +374,7 @@ You can also manage them from anywhere:
 Details:
 - `keepInventory` on death is decided by the group you **died** in.
 - `doImmediateRespawn`, `doLimitedCrafting` and `reducedDebugInfo` are re-sent to the client when you change groups or respawn, since vanilla only sends them at login.
-- Rules Minecraft only reads globally or from the overworld are not per-group, so `/gamerule` handles them the vanilla way: `sendCommandFeedback`, `maxCommandChainLength`, `commandModificationBlockLimit`, `logAdminCommands`, `spawnRadius`, `spawnChunkRadius`.
+- Server-wide rules are not per-group, so `/gamerule` handles them the vanilla way: admin and command rules (`send_command_feedback`, `command_block_output`, `command_blocks_work`, `log_admin_commands`, `max_command_sequence_length`, `max_command_forks`, `max_block_modifications`), the movement anti-cheat (`elytra_movement_check`, `player_movement_check`), and `respawn_radius`, which Minecraft reads from the overworld only. Overrides for them in the config are ignored with a warning, and the editor doesn't list them.
 - Unknown rules or bad values in the config are logged once and ignored. Rules added by other mods are supported.
 - Works server-side only; no client mod needed.
 
